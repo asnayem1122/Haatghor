@@ -15,6 +15,20 @@
       "when": 1796650328644,
       "tag": "0001_rls_force_and_routing_rpcs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796661159493,
+      "tag": "0002_merchant_guild_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796661166909,
+      "tag": "0003_merchant_guild_rls_search_rpcs",
+      "breakpoints": true
     }
   ]
 }

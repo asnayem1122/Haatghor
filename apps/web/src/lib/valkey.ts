@@ -224,17 +224,32 @@ export async function setCachedHostMiss(
 }
 
 export async function invalidateHostCache(
-  normalizedHostname: string,
+  hostnameOrHost: string,
 ): Promise<void> {
   const client = getValkeyClient();
   if (!client) {
     return;
   }
 
-  const key = buildHostCacheKey(normalizedHostname);
-  const ready = await ensureConnected(client);
-  if (!ready) {
+  const trimmed = hostnameOrHost.trim().toLowerCase();
+  const colonIdx = trimmed.indexOf(":");
+  const normalizedHostname =
+    colonIdx === -1 ? trimmed : trimmed.slice(0, colonIdx);
+  if (!normalizedHostname) {
     return;
   }
-  await client.del(key);
+
+  const key = buildHostCacheKey(normalizedHostname);
+  try {
+    const ready = await ensureConnected(client);
+    if (!ready) {
+      return;
+    }
+    await client.del(key);
+  } catch (error: unknown) {
+    logValkeyWarning("valkey_invalidate_host_failed", {
+      key,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 }

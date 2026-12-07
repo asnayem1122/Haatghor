@@ -1,0 +1,84 @@
+import "server-only";
+import { NextResponse, type NextRequest } from "next/server";
+import { ZodError } from "zod";
+import { MerchantAuthError } from "./merchant-session";
+
+export function noStoreJson(data: unknown, status = 200): NextResponse {
+  return NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function parseJsonBody(request: NextRequest): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw new InvalidJsonError();
+  }
+}
+
+class InvalidJsonError extends Error {
+  constructor() {
+    super("Invalid JSON request body.");
+    this.name = "InvalidJsonError";
+  }
+}
+
+export function extractPgErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+  const record = error as { code?: unknown; cause?: unknown };
+  if (typeof record.code === "string") {
+    return record.code;
+  }
+  if (record.cause !== undefined) {
+    return extractPgErrorCode(record.cause);
+  }
+  return undefined;
+}
+
+export function handleDashboardError(error: unknown): NextResponse {
+  if (error instanceof MerchantAuthError) {
+    return noStoreJson(
+      { error: error.message, code: error.code },
+      error.status,
+    );
+  }
+  if (error instanceof InvalidJsonError) {
+    return noStoreJson({ error: error.message }, 400);
+  }
+  if (error instanceof ZodError) {
+    return noStoreJson(
+      {
+        error: "Validation failed.",
+        issues: error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      },
+      400,
+    );
+  }
+
+  const pgCode = extractPgErrorCode(error);
+  if (pgCode === "23505") {
+    return noStoreJson({ error: "Resource already exists." }, 409);
+  }
+  if (pgCode === "23503" || pgCode === "23514" || pgCode === "22P02") {
+    return noStoreJson(
+      { error: "Invalid reference or constraint violation." },
+      400,
+    );
+  }
+
+  console.error(
+    JSON.stringify({
+      level: "error",
+      component: "dashboard_api",
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  );
+  return noStoreJson({ error: "Internal server error." }, 500);
+}

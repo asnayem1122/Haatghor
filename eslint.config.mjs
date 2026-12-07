@@ -101,6 +101,11 @@ export default tseslint.config(
               message:
                 "Direct @haatghor/db/schema/* imports are banned outside @haatghor/db service.ts and tests.",
             },
+            {
+              group: ["@aws-sdk/*"],
+              message:
+                "Direct @aws-sdk/* imports in apps/web are banned. Use @haatghor/storage.",
+            },
           ],
         },
       ],
@@ -154,6 +159,11 @@ export default tseslint.config(
               group: ["@haatghor/db/schema/*"],
               message:
                 "Direct @haatghor/db/schema/* imports are banned outside @haatghor/db service.ts and tests.",
+            },
+            {
+              group: ["@aws-sdk/*"],
+              message:
+                "Direct @aws-sdk/* imports in apps/web are banned. Use @haatghor/storage.",
             },
           ],
         },

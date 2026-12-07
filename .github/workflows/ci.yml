@@ -38,20 +38,15 @@ jobs:
           --health-retries 10
 
       minio:
-        image: minio/minio:latest
+        image: cgr.dev/chainguard/minio:latest
         env:
           MINIO_ROOT_USER: haatghor_minio
           MINIO_ROOT_PASSWORD: haatghor_minio_dev_secret
           MINIO_API_CORS_ALLOW_ORIGIN: "http://app.localhost:3000"
-        command: server /data --console-address ":9001"
+        command: server /tmp/data --console-address ":9001"
         ports:
           - 9000:9000
           - 9001:9001
-        options: >-
-          --health-cmd "mc ready local || curl -f http://localhost:9000/minio/health/live"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
 
     env:
       DATABASE_ADMIN_URL: postgresql://postgres:haatghor_postgres_dev@localhost:5432/postgres
@@ -100,6 +95,17 @@ jobs:
 
       - name: Run Drizzle migrations on haatghor_test
         run: pnpm --filter @haatghor/db db:migrate
+
+      - name: Wait for MinIO readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:9000/minio/health/live; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MinIO did not become ready in time" >&2
+          exit 1
 
       - name: Initialize MinIO bucket, public-read policy, and CORS
         run: pnpm --filter @haatghor/storage exec node ../../infra/minio/init-bucket.mjs

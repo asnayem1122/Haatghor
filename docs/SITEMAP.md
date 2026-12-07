@@ -1,0 +1,12 @@
+# Haatghor Documentation Sitemap
+
+## Core Governance & Architecture
+- [Engineering Charter](../AGENTS.md)
+- [Architectural Decisions](./DECISIONS.md)
+
+## Design Specifications (`docs/designs/`)
+- **Gate 1:** [01-multi-tenant-rls.md](./designs/01-multi-tenant-rls.md) — Multi-Tenant Routing (`proxy.ts`), PostgreSQL 18 Dual-Role RLS (`tenants`, `domains`, `tenant_profiles`), & Next.js 16.5 `'use cache'` Isolation *(2026-12-07, @asnayem1122)*
+- **Gate 2:** Merchant Dashboard, Catalog & Media Pipeline *(upcoming)*
+- **Gate 3:** Storefront, Cart & Checkout State Machines *(upcoming)*
+- **Gate 4:** Payments (COD, Manual MFS, BYOG) & Courier Adapters *(upcoming)*
+- **Gate 5:** Observability, Performance Budget & Production Hardening *(upcoming)*

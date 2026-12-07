@@ -1,0 +1,10 @@
+<svg viewBox="0 0 120 120" width="32" height="32" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Haatghor favicon">
+  <path d="M22 106 V50 H98 V106 H72 V84 A12 12 0 0 0 48 84 V106 Z" fill="#0F5D45"/>
+  <rect x="10" y="103" width="100" height="7" rx="3.5" fill="#0F5D45"/>
+  <polygon points="30,24 90,24 106,56 14,56" fill="#D9442B"/>
+  <path d="M30 24 H45 L37 56 A11.5 11.5 0 0 1 14 56 Z" fill="#D9442B"/>
+  <path d="M45 24 H60 V56 A11.5 11.5 0 0 1 37 56 Z" fill="#F0A93B"/>
+  <path d="M60 24 H75 L83 56 A11.5 11.5 0 0 1 60 56 Z" fill="#D9442B"/>
+  <path d="M75 24 H90 L106 56 A11.5 11.5 0 0 1 83 56 Z" fill="#F0A93B"/>
+  <rect x="26" y="18" width="68" height="7" rx="3.5" fill="#0F5D45"/>
+</svg>

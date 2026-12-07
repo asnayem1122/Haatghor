@@ -1,0 +1,30 @@
+{
+  "name": "@haatghor/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@haatghor/db": "workspace:*",
+    "@haatghor/shared": "workspace:*",
+    "@haatghor/ui": "workspace:*",
+    "ioredis": "5.11.1",
+    "next": "16.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "latest",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postcss": "^8.5.3",
+    "tailwindcss": "latest"
+  }
+}

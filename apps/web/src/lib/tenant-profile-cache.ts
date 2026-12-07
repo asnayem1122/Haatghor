@@ -1,0 +1,38 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { getTenantProfileByTenantId, withTenant } from "@haatghor/db";
+
+export interface CachedTenantProfile {
+  id: string;
+  tenantId: string;
+  displayName: string;
+  tagline: string;
+  updatedAt: string;
+}
+
+/**
+ * Cached tenant storefront profile read model.
+ * Takes explicit `tenantId: string` and scopes cache invalidation via `tenant:<id>:profile`.
+ */
+export async function getTenantProfileCached(
+  tenantId: string,
+): Promise<CachedTenantProfile | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`tenant:${tenantId}:profile`);
+
+  const profile = await withTenant(tenantId, (tx) =>
+    getTenantProfileByTenantId(tx, tenantId),
+  );
+
+  if (!profile) {
+    return null;
+  }
+
+  return {
+    id: profile.id,
+    tenantId: profile.tenantId,
+    displayName: profile.displayName,
+    tagline: profile.tagline,
+    updatedAt: profile.updatedAt.toISOString(),
+  };
+}

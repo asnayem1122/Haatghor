@@ -1,0 +1,33 @@
+{
+  "name": "haatghor",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/asnayem1122/Haatghor.git"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @haatghor/web dev",
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:bootstrap": "pnpm --filter @haatghor/db db:bootstrap"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@haatghor/db": "workspace:*",
+    "@haatghor/shared": "workspace:*",
+    "@next/eslint-plugin-next": "latest",
+    "@types/node": "^22.10.0",
+    "@types/pg": "8.23.1",
+    "drizzle-orm": "0.45.4",
+    "eslint": "^9.39.1",
+    "globals": "^16.5.0",
+    "ioredis": "5.11.1",
+    "pg": "8.23.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^4.0.14"
+  }
+}

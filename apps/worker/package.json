@@ -1,0 +1,18 @@
+{
+  "name": "@haatghor/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@haatghor/shared": "workspace:*",
+    "bullmq": "^5.65.1",
+    "ioredis": "^5.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0"
+  }
+}

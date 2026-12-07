@@ -68,16 +68,44 @@ function isAllowedStorefrontApiPath(pathname: string): boolean {
   );
 }
 
-function buildInternalRewriteUrl(
+function getInternalRewriteOrigin(request: NextRequest): string {
+  const protoHeader = request.headers.get("x-forwarded-proto");
+  const protocol = protoHeader?.includes("https") ? "https" : "http";
+  const hostname = process.env.HOSTNAME || "localhost";
+  const port = process.env.PORT || "3000";
+  return `${protocol}://${hostname}:${port}`;
+}
+
+function internalRewrite(
   request: NextRequest,
   internalPrefix: string,
-): URL {
+  init?: {
+    status?: number;
+    headers?: HeadersInit;
+    request?: { headers: Headers };
+    preservePath?: boolean;
+  },
+): NextResponse {
+  const preservePath = init?.preservePath ?? true;
   const suffix =
-    request.nextUrl.pathname === "/" ? "" : request.nextUrl.pathname;
-  return new URL(
-    `${internalPrefix}${suffix}${request.nextUrl.search}`,
-    request.url,
+    !preservePath || request.nextUrl.pathname === "/"
+      ? ""
+      : request.nextUrl.pathname;
+  const search = preservePath ? request.nextUrl.search : "";
+  const internalPath = `${internalPrefix}${suffix}${search}`;
+  // Anchor rewrite origin to the server's initURL origin (HOSTNAME:PORT) so
+  // Next.js relativizes it to an internal App Router rewrite instead of
+  // treating multi-tenant Host headers as external HTTP proxy rewrites.
+  const destinationUrl = new URL(
+    internalPath,
+    getInternalRewriteOrigin(request),
   );
+
+  return NextResponse.rewrite(destinationUrl, {
+    ...(init?.status !== undefined ? { status: init.status } : {}),
+    ...(init?.headers !== undefined ? { headers: init.headers } : {}),
+    ...(init?.request !== undefined ? { request: init.request } : {}),
+  });
 }
 
 function notFoundResponse(): NextResponse {
@@ -151,12 +179,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return notFoundResponse();
     }
     sanitizedHeaders.set("x-haatghor-surface", "marketing");
-    return NextResponse.rewrite(
-      buildInternalRewriteUrl(request, "/hg-internal/marketing"),
-      {
-        request: { headers: sanitizedHeaders },
-      },
-    );
+    return internalRewrite(request, "/hg-internal/marketing", {
+      request: { headers: sanitizedHeaders },
+    });
   }
 
   if (hostResult.kind === "dashboard") {
@@ -169,12 +194,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       }
       return notFoundResponse();
     }
-    return NextResponse.rewrite(
-      buildInternalRewriteUrl(request, "/hg-internal/dashboard"),
-      {
-        request: { headers: sanitizedHeaders },
-      },
-    );
+    return internalRewrite(request, "/hg-internal/dashboard", {
+      request: { headers: sanitizedHeaders },
+    });
   }
 
   if (hostResult.kind === "api") {
@@ -233,15 +255,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (tenant.status !== "active") {
     sanitizedHeaders.set("x-haatghor-surface", "suspended");
-    const suspendedUrl = request.nextUrl.clone();
-    suspendedUrl.pathname = "/hg-internal/suspended";
-    suspendedUrl.search = "";
-    return NextResponse.rewrite(suspendedUrl, {
+    return internalRewrite(request, "/hg-internal/suspended", {
       status: 403,
       headers: {
         "Cache-Control": "no-store",
       },
       request: { headers: sanitizedHeaders },
+      preservePath: false,
     });
   }
 
@@ -258,15 +278,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return notFoundResponse();
   }
 
-  return NextResponse.rewrite(
-    buildInternalRewriteUrl(request, `/hg-internal/sites/${tenant.tenantId}`),
-    {
-      headers: {
-        "Cache-Control": "private, no-cache",
-      },
-      request: { headers: sanitizedHeaders },
+  return internalRewrite(request, `/hg-internal/sites/${tenant.tenantId}`, {
+    headers: {
+      "Cache-Control": "private, no-cache",
     },
-  );
+    request: { headers: sanitizedHeaders },
+  });
 }
 
 export const config = {

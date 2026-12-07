@@ -196,16 +196,22 @@ async function startNextServer(options: {
   webDir: string;
   port: number;
   env: Record<string, string>;
-}): Promise<{ process: ChildProcess; stop: () => Promise<void> }> {
+}): Promise<{
+  process: ChildProcess;
+  getLogs: () => string;
+  stop: () => Promise<void>;
+}> {
   const nextBin = resolve(options.webDir, "node_modules/next/dist/bin/next");
   const child = spawn(
     process.execPath,
-    [nextBin, "start", "-H", "127.0.0.1", "-p", String(options.port)],
+    [nextBin, "start", "-p", String(options.port)],
     {
       cwd: options.webDir,
       env: {
         ...process.env,
         ...options.env,
+        HOSTNAME: "localhost",
+        PORT: String(options.port),
         NODE_ENV: "production",
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -236,6 +242,7 @@ async function startNextServer(options: {
       if (res.status === 200) {
         return {
           process: child,
+          getLogs: () => logs,
           stop: async () => {
             if (child.exitCode !== null) {
               return;
@@ -288,7 +295,9 @@ describe("Next.js 16.5 Cold-Start 'use cache' & Proxy Isolation (next start)", (
   let suspendedTenantId = "";
 
   let mainPort = 0;
-  let mainServer: { stop: () => Promise<void> } | undefined;
+  let mainServer:
+    | { getLogs: () => string; stop: () => Promise<void> }
+    | undefined;
 
   beforeAll(async () => {
     loadEnvFallback(resolve(repoRoot, ".env.local"));
@@ -394,7 +403,11 @@ describe("Next.js 16.5 Cold-Start 'use cache' & Proxy Isolation (next start)", (
 
   afterAll(async () => {
     if (mainServer) {
+      const serverLogs = mainServer.getLogs();
       await mainServer.stop();
+      if (process.exitCode && serverLogs) {
+        console.error("next start logs:\n" + serverLogs);
+      }
     }
     if (initializedValkey) {
       await valkeyClient.del(

@@ -367,34 +367,46 @@ describe("PostgreSQL 18 Dual-Role RLS Isolation (haatghor_test)", () => {
           .where(eq(tenantProfiles.tenantId, tenantBId))
           .returning({ id: tenantProfiles.id });
         expect(deletedCross).toHaveLength(0);
+      },
+      { db: appDb },
+    );
 
-        // Cross-tenant INSERT fails RLS WITH CHECK (42501)
-        let insertError: unknown;
-        try {
+    // Cross-tenant INSERT fails RLS WITH CHECK (42501) in its own transaction
+    let insertError: unknown;
+    try {
+      await withTenant(
+        tenantAId,
+        async (tx) => {
           await tx.insert(tenantProfiles).values({
             tenantId: tenantBId,
             displayName: "Forged Beta",
             tagline: "Blocked",
           });
-        } catch (err) {
-          insertError = err;
-        }
-        expect(extractPgErrorCode(insertError)).toBe("42501");
+        },
+        { db: appDb },
+      );
+    } catch (err) {
+      insertError = err;
+    }
+    expect(extractPgErrorCode(insertError)).toBe("42501");
 
-        // Re-assigning own row to tenantBId fails RLS WITH CHECK (42501)
-        let hijackError: unknown;
-        try {
+    // Re-assigning own row to tenantBId fails RLS WITH CHECK (42501) in its own transaction
+    let hijackError: unknown;
+    try {
+      await withTenant(
+        tenantAId,
+        async (tx) => {
           await tx
             .update(tenantProfiles)
             .set({ tenantId: tenantBId })
             .where(eq(tenantProfiles.tenantId, tenantAId));
-        } catch (err) {
-          hijackError = err;
-        }
-        expect(extractPgErrorCode(hijackError)).toBe("42501");
-      },
-      { db: appDb },
-    );
+        },
+        { db: appDb },
+      );
+    } catch (err) {
+      hijackError = err;
+    }
+    expect(extractPgErrorCode(hijackError)).toBe("42501");
 
     // Direct writes on tenants/domains by haatghor_app must be denied (42501)
     let tenantInsertErr: unknown;

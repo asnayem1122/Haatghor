@@ -512,19 +512,11 @@ test.describe("Gate 4B Manual MFS, Merchant Fulfillment, Print & Steadfast E2E",
       ).toBeVisible();
       await expect(page.getByTestId("checkout-payment-mfs")).toBeDisabled();
 
-      const zeroMfsRes = await page.evaluate(
-        async (payload) => {
-          const res = await fetch("/api/storefront/checkout/mfs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          return {
-            status: res.status,
-            data: (await res.json()) as { code?: string },
-          };
-        },
-        {
+      const zeroMfsRes = await sendApiPost({
+        port: 3000,
+        host: "kalam.localhost:3000",
+        path: "/api/storefront/checkout/mfs",
+        body: {
           lines: [{ variantId: kalamVariantId, qty: 2 }],
           deliveryZone: "sub_dhaka",
           couponCode: ZERO_COUPON_CODE,
@@ -536,9 +528,11 @@ test.describe("Gate 4B Manual MFS, Merchant Fulfillment, Print & Steadfast E2E",
           mfsSenderPhone: "01711998877",
           mfsTrxId: `ZERO${suffix.toUpperCase()}1`,
         },
-      );
+      });
       expect(zeroMfsRes.status).toBe(422);
-      expect(zeroMfsRes.data.code).toBe("ZERO_TOTAL_MFS_FORBIDDEN");
+      expect((JSON.parse(zeroMfsRes.body) as { code?: string }).code).toBe(
+        "ZERO_TOTAL_MFS_FORBIDDEN",
+      );
 
       // Remove 100% coupon so O1 is payable.
       await page.locator("#checkout-coupon").fill("");

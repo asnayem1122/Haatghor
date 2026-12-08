@@ -21,6 +21,8 @@ export function ThemeSettingsEditor({
     themePreset: string;
     accentHex: string;
     defaultLocale: string;
+    supportPhone: string | null;
+    storeAddress: string;
   };
   initialLogoUrl: string | null;
   canEdit: boolean;
@@ -35,14 +37,22 @@ export function ThemeSettingsEditor({
   const [defaultLocale, setDefaultLocale] = useState<StoreLocale>(
     initialProfile.defaultLocale as StoreLocale,
   );
+  const [supportPhone, setSupportPhone] = useState(
+    initialProfile.supportPhone ?? "",
+  );
+  const [storeAddress, setStoreAddress] = useState(
+    initialProfile.storeAddress,
+  );
   const [logoUrl, setLogoUrl] = useState<string | null>(initialLogoUrl);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   async function handleSave(e: SyntheticEvent) {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/dashboard/store/profile", {
         method: "PATCH",
@@ -53,11 +63,16 @@ export function ThemeSettingsEditor({
           themePreset,
           accentHex,
           defaultLocale,
+          supportPhone,
+          storeAddress,
         }),
       });
       if (res.ok) {
         setMessage("Store settings updated.");
         router.refresh();
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(data.error ?? "Failed to update store settings.");
       }
     } finally {
       setSaving(false);
@@ -135,14 +150,57 @@ export function ThemeSettingsEditor({
           </div>
         </div>
 
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="settings-support-phone"
+              className="block text-sm font-medium"
+            >
+              Invoice Support Phone (Optional)
+            </label>
+            <input
+              id="settings-support-phone"
+              data-testid="settings-support-phone"
+              type="tel"
+              placeholder="01711000000"
+              disabled={!canEdit}
+              value={supportPhone}
+              onChange={(e) => { setSupportPhone(e.target.value); }}
+              className="mt-1 w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="settings-store-address"
+              className="block text-sm font-medium"
+            >
+              Store / Dispatch Address (Invoice Header)
+            </label>
+            <input
+              id="settings-store-address"
+              data-testid="settings-store-address"
+              type="text"
+              placeholder="House 10, Road 4, Banani, Dhaka"
+              disabled={!canEdit}
+              value={storeAddress}
+              onChange={(e) => { setStoreAddress(e.target.value); }}
+              className="mt-1 w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
         {canEdit && (
           <button
             type="submit"
             disabled={saving}
+            data-testid="settings-save-profile"
             className="rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
           >
-            {saving ? "Saving..." : "Save Appearance"}
+            {saving ? "Saving..." : "Save Appearance & Store Info"}
           </button>
+        )}
+        {errorMsg && (
+          <p className="text-xs font-medium text-red-700">{errorMsg}</p>
         )}
         {message && (
           <p className="text-xs font-medium text-[#0F5D45]">{message}</p>

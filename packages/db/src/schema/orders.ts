@@ -1,13 +1,16 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
   integer,
   pgTable,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { user } from "./auth";
 import { createTenantRlsPolicies } from "./rls";
 import { tenants } from "./tenants";
 
@@ -32,6 +35,21 @@ export const orders = pgTable(
     paymentMethod: text("payment_method").notNull().default("cod"),
     paymentStatus: text("payment_status").notNull().default("unpaid"),
     orderStatus: text("order_status").notNull().default("pending"),
+    mfsProvider: text("mfs_provider"),
+    mfsReceiverNumber: text("mfs_receiver_number"),
+    mfsSenderPhone: text("mfs_sender_phone"),
+    mfsTrxId: text("mfs_trx_id"),
+    mfsVerifiedAt: timestamp("mfs_verified_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    mfsVerifiedBy: text("mfs_verified_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    restockedAt: timestamp("restocked_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     couponId: uuid("coupon_id"),
     couponCode: text("coupon_code"),
     subtotalPaisa: integer("subtotal_paisa").notNull(),
@@ -56,6 +74,25 @@ export const orders = pgTable(
       t.tenantId,
       t.idempotencyKey,
     ),
+    uniqueIndex("orders_tenant_mfs_trx_unique")
+      .on(t.tenantId, t.mfsProvider, t.mfsTrxId)
+      .where(sql`${t.mfsTrxId} IS NOT NULL AND ${t.paymentStatus} <> 'rejected'`),
+    index("orders_tenant_created_at_idx").on(t.tenantId, t.createdAt),
+    index("orders_tenant_order_status_created_idx").on(
+      t.tenantId,
+      t.orderStatus,
+      t.createdAt,
+    ),
+    index("orders_tenant_payment_status_created_idx").on(
+      t.tenantId,
+      t.paymentStatus,
+      t.createdAt,
+    ),
+    index("orders_tenant_pending_mfs_phone_idx")
+      .on(t.tenantId, t.customerPhone)
+      .where(
+        sql`${t.paymentStatus} = 'pending_verification' AND ${t.orderStatus} <> 'cancelled'`,
+      ),
     check(
       "orders_order_number_format_check",
       sql`${t.orderNumber} ~ '^HG-[0-9]{6}-[0-9A-HJ-NP-TV-Z]{10}$'`,
@@ -68,9 +105,30 @@ export const orders = pgTable(
       "orders_delivery_zone_check",
       sql`${t.deliveryZone} IN ('inside_dhaka', 'sub_dhaka', 'outside_dhaka')`,
     ),
-    check("orders_payment_method_check", sql`${t.paymentMethod} IN ('cod')`),
-    check("orders_payment_status_check", sql`${t.paymentStatus} IN ('unpaid')`),
-    check("orders_order_status_check", sql`${t.orderStatus} IN ('pending')`),
+    check(
+      "orders_payment_method_check",
+      sql`${t.paymentMethod} IN ('cod', 'manual_mfs')`,
+    ),
+    check(
+      "orders_payment_status_check",
+      sql`${t.paymentStatus} IN ('unpaid', 'pending_verification', 'paid', 'rejected')`,
+    ),
+    check(
+      "orders_order_status_check",
+      sql`${t.orderStatus} IN ('pending', 'confirmed', 'packed', 'shipped', 'delivered', 'returned', 'cancelled')`,
+    ),
+    check(
+      "orders_payment_fulfillment_gate_check",
+      sql`${t.paymentMethod} = 'cod' OR ${t.paymentStatus} = 'paid' OR ${t.orderStatus} IN ('pending', 'cancelled')`,
+    ),
+    check(
+      "orders_cod_mfs_null_check",
+      sql`${t.paymentMethod} <> 'cod' OR (${t.mfsProvider} IS NULL AND ${t.mfsReceiverNumber} IS NULL AND ${t.mfsSenderPhone} IS NULL AND ${t.mfsTrxId} IS NULL AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL AND ${t.paymentStatus} IN ('unpaid', 'paid'))`,
+    ),
+    check(
+      "orders_manual_mfs_fields_check",
+      sql`${t.paymentMethod} <> 'manual_mfs' OR (${t.totalPaisa} > 0 AND ${t.mfsProvider} IN ('bkash', 'nagad', 'rocket') AND ${t.mfsReceiverNumber} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsSenderPhone} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsTrxId} = upper(btrim(${t.mfsTrxId})) AND ${t.mfsTrxId} ~ '^[A-Z0-9]{6,32}$' AND ${t.paymentStatus} IN ('pending_verification', 'paid', 'rejected') AND ((${t.paymentStatus} = 'paid' AND ${t.mfsVerifiedAt} IS NOT NULL) OR (${t.paymentStatus} <> 'paid' AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL)))`,
+    ),
     check("orders_subtotal_paisa_check", sql`${t.subtotalPaisa} >= 0`),
     check(
       "orders_bundle_discount_paisa_check",

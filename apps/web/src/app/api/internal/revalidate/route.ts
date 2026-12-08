@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const revalidatePayloadSchema = z.object({
   tenantId: z.string().uuid(),
-  scope: z.enum(["profile", "catalog", "delivery"]),
+  scope: z.enum(["profile", "catalog", "delivery", "payment"]),
 });
 
 function isAuthorizedBearerToken(

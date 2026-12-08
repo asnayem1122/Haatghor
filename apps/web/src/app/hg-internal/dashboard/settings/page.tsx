@@ -1,9 +1,16 @@
 import { Suspense } from "react";
-import { getTenantProfileByTenantId } from "@haatghor/db/service";
+import {
+  getTenantCourierConfigMasked,
+  getTenantProfileByTenantId,
+  listTenantPaymentConfigsForDashboard,
+} from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
+import type { MfsAccountType, MfsProvider } from "@haatghor/shared";
 import { createS3StorageAdapterFromEnv } from "@haatghor/storage";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
+import { CourierSettingsEditor } from "./_components/courier-settings-editor";
+import { PaymentSettingsEditor } from "./_components/payment-settings-editor";
 import { ThemeSettingsEditor } from "./_components/theme-settings-editor";
 
 async function SettingsPageContent() {
@@ -12,18 +19,42 @@ async function SettingsPageContent() {
     return null;
   }
   const { session, organizations } = loaded;
-  const profile = await withTenant(session.tenantId, (tx) =>
-    getTenantProfileByTenantId(tx, session.tenantId),
-  );
-  if (!profile) {
+  const isOwner = session.role === "owner";
+  const canViewPaymentAndCourier =
+    session.role === "owner" || session.role === "manager";
+
+  const data = await withTenant(session.tenantId, async (tx) => {
+    const profile = await getTenantProfileByTenantId(tx, session.tenantId);
+    if (!profile) {
+      return null;
+    }
+    if (!canViewPaymentAndCourier) {
+      return { profile, paymentConfigs: [], courierConfig: null };
+    }
+    const paymentConfigs = await listTenantPaymentConfigsForDashboard(
+      tx,
+      session.tenantId,
+    );
+    const courierConfig = await getTenantCourierConfigMasked(
+      tx,
+      session.tenantId,
+      "steadfast",
+    );
+    return { profile, paymentConfigs, courierConfig };
+  });
+
+  if (!data) {
     return null;
   }
 
   const storage = createS3StorageAdapterFromEnv();
-  const logoUrl = profile.logoKey ? storage.getPublicUrl(profile.logoKey) : null;
-  const canEdit =
+  const logoUrl = data.profile.logoKey
+    ? storage.getPublicUrl(data.profile.logoKey)
+    : null;
+  const canEditProfile =
     session.tenantStatus === "active" &&
     (session.role === "owner" || session.role === "manager");
+  const isActiveTenant = session.tenantStatus === "active";
 
   return (
     <DashboardShell
@@ -37,11 +68,59 @@ async function SettingsPageContent() {
       <header className="mb-6">
         <h1 className="text-2xl font-semibold">Theme & Store Settings</h1>
       </header>
-      <ThemeSettingsEditor
-        initialProfile={profile}
-        initialLogoUrl={logoUrl}
-        canEdit={canEdit}
-      />
+      <div className="space-y-6">
+        <ThemeSettingsEditor
+          initialProfile={{
+            displayName: data.profile.displayName,
+            tagline: data.profile.tagline,
+            themePreset: data.profile.themePreset,
+            accentHex: data.profile.accentHex,
+            defaultLocale: data.profile.defaultLocale,
+            supportPhone: data.profile.supportPhone,
+            storeAddress: data.profile.storeAddress,
+          }}
+          initialLogoUrl={logoUrl}
+          canEdit={canEditProfile}
+        />
+
+        {canViewPaymentAndCourier && data.courierConfig ? (
+          <>
+            <PaymentSettingsEditor
+              initialConfigs={data.paymentConfigs.map((c) => ({
+                provider: c.provider as MfsProvider,
+                accountNumber: c.accountNumber,
+                accountType: c.accountType as MfsAccountType,
+                instructionsEn: c.instructionsEn,
+                instructionsBn: c.instructionsBn,
+                isActive: c.isActive,
+              }))}
+              isOwner={isOwner}
+              isActiveTenant={isActiveTenant}
+            />
+            <CourierSettingsEditor
+              tenantId={session.tenantId}
+              initialConfig={{
+                configured: data.courierConfig.configured,
+                provider: data.courierConfig.provider,
+                isActive: data.courierConfig.isActive,
+                apiKeyLast4: data.courierConfig.apiKeyLast4,
+                secretKeyLast4: data.courierConfig.secretKeyLast4,
+                webhookSecretLast4: data.courierConfig.webhookSecretLast4,
+              }}
+              isOwner={isOwner}
+              isActiveTenant={isActiveTenant}
+            />
+          </>
+        ) : (
+          <section
+            data-testid="settings-packer-restricted"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900"
+          >
+            Payment wallet and courier API configurations are restricted to
+            store owners and managers.
+          </section>
+        )}
+      </div>
     </DashboardShell>
   );
 }

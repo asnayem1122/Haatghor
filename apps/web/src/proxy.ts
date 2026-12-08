@@ -68,6 +68,14 @@ function isAllowedStorefrontApiPath(pathname: string): boolean {
   );
 }
 
+function isAllowedApiHostPath(pathname: string): boolean {
+  return (
+    pathname === "/api/health" ||
+    pathname.startsWith("/api/internal/") ||
+    pathname.startsWith("/api/webhooks/")
+  );
+}
+
 function getInternalRewriteOrigin(request: NextRequest): string {
   const protoHeader = request.headers.get("x-forwarded-proto");
   const protocol = protoHeader?.includes("https") ? "https" : "http";
@@ -200,7 +208,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (hostResult.kind === "api") {
-    if (!isApiPath(pathname)) {
+    if (!isAllowedApiHostPath(pathname)) {
       return notFoundResponse();
     }
     sanitizedHeaders.set("x-haatghor-surface", "api");

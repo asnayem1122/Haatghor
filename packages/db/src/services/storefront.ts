@@ -1,7 +1,12 @@
 import "server-only";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { DiscountType } from "@haatghor/shared";
+import type {
+  DiscountType,
+  MfsAccountType,
+  MfsProvider,
+  ShipmentStatus,
+} from "@haatghor/shared";
 import type { DbTx } from "../client";
 import {
   categories,
@@ -10,6 +15,8 @@ import {
   productMedia,
   products,
   productVariants,
+  shipments,
+  tenantPaymentConfigs,
   volumeBundles,
   type Order,
   type OrderItem,
@@ -90,6 +97,16 @@ export interface StorefrontProductDetail {
 export interface OrderReceiptRecord {
   order: Order;
   items: OrderItem[];
+  trackingCode: string | null;
+  shipmentStatus: ShipmentStatus | null;
+}
+
+export interface PublicTenantPaymentConfig {
+  provider: MfsProvider;
+  accountNumber: string;
+  accountType: MfsAccountType;
+  instructionsEn: string;
+  instructionsBn: string;
 }
 
 interface SearchProjectionRow {
@@ -617,5 +634,60 @@ export async function getOrderReceiptByNumber(
     )
     .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
 
-  return { order, items };
+  const [latestShipment] = await tx
+    .select({
+      trackingCode: shipments.trackingCode,
+      status: shipments.status,
+    })
+    .from(shipments)
+    .where(
+      and(
+        eq(shipments.tenantId, validTenantId),
+        eq(shipments.orderId, order.id),
+        notInArray(shipments.status, ["cancelled", "dispatch_failed"]),
+      ),
+    )
+    .orderBy(desc(shipments.createdAt))
+    .limit(1);
+
+  return {
+    order,
+    items,
+    trackingCode: latestShipment?.trackingCode ?? null,
+    shipmentStatus: (latestShipment?.status as ShipmentStatus | undefined) ?? null,
+  };
+}
+
+/**
+ * Returns active Manual MFS receiver configs safe for public storefront `/checkout` rendering.
+ */
+export async function listPublicTenantPaymentConfigs(
+  tx: DbTx,
+  tenantId: string,
+): Promise<PublicTenantPaymentConfig[]> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const rows = await tx
+    .select({
+      provider: tenantPaymentConfigs.provider,
+      accountNumber: tenantPaymentConfigs.accountNumber,
+      accountType: tenantPaymentConfigs.accountType,
+      instructionsEn: tenantPaymentConfigs.instructionsEn,
+      instructionsBn: tenantPaymentConfigs.instructionsBn,
+    })
+    .from(tenantPaymentConfigs)
+    .where(
+      and(
+        eq(tenantPaymentConfigs.tenantId, validTenantId),
+        eq(tenantPaymentConfigs.isActive, true),
+      ),
+    )
+    .orderBy(asc(tenantPaymentConfigs.provider));
+
+  return rows.map((row) => ({
+    provider: row.provider as MfsProvider,
+    accountNumber: row.accountNumber,
+    accountType: row.accountType as MfsAccountType,
+    instructionsEn: row.instructionsEn,
+    instructionsBn: row.instructionsBn,
+  }));
 }

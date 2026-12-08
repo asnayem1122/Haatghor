@@ -1,17 +1,21 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   cartQuoteRequestSchema,
   codCheckoutRequestSchema,
   computeStorefrontPricingWaterfall,
   deduplicateCartLines,
+  mfsCheckoutRequestSchema,
   StorefrontAppError,
   type CartQuoteRequest,
   type CodCheckoutRequest,
   type DeliveryZone,
   type DiscountType,
+  type MfsCheckoutRequest,
+  type MfsProvider,
+  type PaymentMethod,
   type VolumeBundleTier,
   type WaterfallCouponResult,
 } from "@haatghor/shared";
@@ -19,10 +23,12 @@ import type { DbClient, DbTx } from "../client";
 import {
   coupons,
   deliveryRules,
+  orderEvents,
   orderItems,
   orders,
   products,
   productVariants,
+  tenantPaymentConfigs,
   volumeBundles,
   type Order,
   type OrderItem,
@@ -37,6 +43,7 @@ import {
 const uuidSchema = z.string().uuid();
 const CROCKFORD_BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const DHAKA_UTC_OFFSET_MS = 6 * 60 * 60 * 1000;
+const MAX_PENDING_MFS_ORDERS_PER_PHONE = 3;
 
 export type QuotedCartLineStatus =
   | "available"
@@ -122,7 +129,11 @@ function generateCrockfordOrderNumber(now: Date = new Date()): string {
   return `HG-${yy}${mm}${dd}-${suffix}`;
 }
 
-function computeCanonicalPayloadHash(input: {
+/**
+ * Preserves the exact Gate 3 canonical SHA-256 payload digest for COD rows so
+ * pre-Gate-4 idempotency retries match unchanged.
+ */
+function computeCanonicalCodPayloadHash(input: {
   lines: ReadonlyArray<{ variantId: string; qty: number }>;
   deliveryZone: DeliveryZone;
   couponCode: string | null;
@@ -132,6 +143,35 @@ function computeCanonicalPayloadHash(input: {
   customerNote: string;
 }): string {
   const canonicalJson = JSON.stringify({
+    lines: input.lines,
+    deliveryZone: input.deliveryZone,
+    couponCode: input.couponCode,
+    customerName: input.customerName,
+    customerPhone: input.customerPhone,
+    deliveryAddress: input.deliveryAddress,
+    customerNote: input.customerNote,
+  });
+  return createHash("sha256").update(canonicalJson).digest("hex");
+}
+
+function computeCanonicalMfsPayloadHash(input: {
+  paymentMethod: "manual_mfs";
+  mfsProvider: MfsProvider;
+  mfsTrxId: string;
+  mfsSenderPhone: string;
+  lines: ReadonlyArray<{ variantId: string; qty: number }>;
+  deliveryZone: DeliveryZone;
+  couponCode: string | null;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  customerNote: string;
+}): string {
+  const canonicalJson = JSON.stringify({
+    paymentMethod: input.paymentMethod,
+    mfsProvider: input.mfsProvider,
+    mfsTrxId: input.mfsTrxId,
+    mfsSenderPhone: input.mfsSenderPhone,
     lines: input.lines,
     deliveryZone: input.deliveryZone,
     couponCode: input.couponCode,
@@ -200,39 +240,54 @@ export async function quoteStorefrontCart(
     );
   }
 
-  const variantIds = deduplicatedLines.map((line) => line.variantId);
-  const variantRows =
-    variantIds.length > 0
-      ? await tx
-          .select({
-            variantId: productVariants.id,
-            productId: products.id,
-            productSlug: products.slug,
-            productTitleEn: products.titleEn,
-            productTitleBn: products.titleBn,
-            productStatus: products.status,
-            variantTitle: productVariants.title,
-            sku: productVariants.sku,
-            pricePaisa: productVariants.pricePaisa,
-            stockQty: productVariants.stockQty,
-          })
-          .from(productVariants)
-          .innerJoin(
-            products,
-            and(
-              eq(products.tenantId, productVariants.tenantId),
-              eq(products.id, productVariants.productId),
-            ),
-          )
-          .where(
-            and(
-              eq(productVariants.tenantId, validTenantId),
-              inArray(productVariants.id, variantIds),
-            ),
-          )
-      : [];
+  if (deduplicatedLines.length === 0) {
+    const emptyWaterfall = computeStorefrontPricingWaterfall({
+      lines: [],
+      deliveryRule: deliveryRuleRow,
+      requestedCouponCode: parsed.couponCode,
+      coupon: null,
+    });
+    return {
+      lines: [],
+      canCheckout: false,
+      deliveryZone: parsed.deliveryZone,
+      ...emptyWaterfall,
+    };
+  }
 
-  const variantMap = new Map(variantRows.map((row) => [row.variantId, row]));
+  const requestedVariantIds = deduplicatedLines.map((line) => line.variantId);
+  const variantRows = await tx
+    .select({
+      variantId: productVariants.id,
+      productId: products.id,
+      productSlug: products.slug,
+      productTitleEn: products.titleEn,
+      productTitleBn: products.titleBn,
+      productStatus: products.status,
+      variantTitle: productVariants.title,
+      sku: productVariants.sku,
+      pricePaisa: productVariants.pricePaisa,
+      stockQty: productVariants.stockQty,
+    })
+    .from(productVariants)
+    .innerJoin(
+      products,
+      and(
+        eq(products.tenantId, productVariants.tenantId),
+        eq(products.id, productVariants.productId),
+      ),
+    )
+    .where(
+      and(
+        eq(productVariants.tenantId, validTenantId),
+        inArray(productVariants.id, requestedVariantIds),
+      ),
+    );
+
+  const variantById = new Map(
+    variantRows.map((row) => [row.variantId, row]),
+  );
+
   const activeProductIds = Array.from(
     new Set(
       variantRows
@@ -285,48 +340,58 @@ export async function quoteStorefrontCart(
       )[0] ?? null
     : null;
 
-  const lineContexts = deduplicatedLines.map((line) => {
-    const found = variantMap.get(line.variantId);
-    if (!found || found.productStatus !== "active" || found.stockQty <= 0) {
-      return {
-        requestedQty: line.qty,
-        availableStockQty: 0,
+  const lineInputs: Array<{
+    requested: { variantId: string; qty: number };
+    row: (typeof variantRows)[number] | null;
+    status: QuotedCartLineStatus;
+    availableStockQty: number;
+    effectiveQty: number;
+    bundles: VolumeBundleTier[];
+  }> = [];
+
+  for (const line of deduplicatedLines) {
+    const row = variantById.get(line.variantId) ?? null;
+    if (!row || row.productStatus !== "active" || row.stockQty <= 0) {
+      lineInputs.push({
+        requested: line,
+        row,
+        status: "unavailable",
+        availableStockQty: row && row.productStatus === "active" ? row.stockQty : 0,
         effectiveQty: 0,
-        status: "unavailable" as const,
-        found: found && found.productStatus === "active" ? found : null,
-        waterfallLine: {
-          variantId: line.variantId,
-          unitPricePaisa: found ? found.pricePaisa : 0,
-          effectiveQty: 0,
-          bundles: [],
-        },
-      };
+        bundles: [],
+      });
+      continue;
     }
 
-    const status =
-      found.stockQty >= line.qty
-        ? ("available" as const)
-        : ("insufficient_stock" as const);
-    const effectiveQty =
-      status === "available" ? line.qty : Math.max(0, found.stockQty);
+    if (line.qty > row.stockQty) {
+      lineInputs.push({
+        requested: line,
+        row,
+        status: "insufficient_stock",
+        availableStockQty: row.stockQty,
+        effectiveQty: row.stockQty,
+        bundles: bundlesByProduct.get(row.productId) ?? [],
+      });
+      continue;
+    }
 
-    return {
-      requestedQty: line.qty,
-      availableStockQty: found.stockQty,
-      effectiveQty,
-      status,
-      found,
-      waterfallLine: {
-        variantId: line.variantId,
-        unitPricePaisa: found.pricePaisa,
-        effectiveQty,
-        bundles: bundlesByProduct.get(found.productId) ?? [],
-      },
-    };
-  });
+    lineInputs.push({
+      requested: line,
+      row,
+      status: "available",
+      availableStockQty: row.stockQty,
+      effectiveQty: line.qty,
+      bundles: bundlesByProduct.get(row.productId) ?? [],
+    });
+  }
 
   const waterfall = computeStorefrontPricingWaterfall({
-    lines: lineContexts.map((ctx) => ctx.waterfallLine),
+    lines: lineInputs.map((entry) => ({
+      variantId: entry.requested.variantId,
+      unitPricePaisa: entry.row ? entry.row.pricePaisa : 0,
+      effectiveQty: entry.effectiveQty,
+      bundles: entry.bundles,
+    })),
     deliveryRule: deliveryRuleRow,
     requestedCouponCode: parsed.couponCode,
     coupon: couponRow
@@ -345,21 +410,21 @@ export async function quoteStorefrontCart(
       : null,
   });
 
-  const quotedLines: QuotedCartLine[] = lineContexts.map((ctx, idx) => {
+  const quotedLines: QuotedCartLine[] = lineInputs.map((entry, idx) => {
     const breakdown = waterfall.lineBreakdowns[idx];
     return {
-      variantId: ctx.waterfallLine.variantId,
-      productId: ctx.found?.productId ?? null,
-      productSlug: ctx.found?.productSlug ?? null,
-      productTitleEn: ctx.found?.productTitleEn ?? null,
-      productTitleBn: ctx.found?.productTitleBn ?? null,
-      variantTitle: ctx.found?.variantTitle ?? null,
-      sku: ctx.found?.sku ?? null,
-      unitPricePaisa: ctx.found?.pricePaisa ?? 0,
-      requestedQty: ctx.requestedQty,
-      availableStockQty: ctx.availableStockQty,
-      effectiveQty: ctx.effectiveQty,
-      status: ctx.status,
+      variantId: entry.requested.variantId,
+      productId: entry.row?.productId ?? null,
+      productSlug: entry.row?.productSlug ?? null,
+      productTitleEn: entry.row?.productTitleEn ?? null,
+      productTitleBn: entry.row?.productTitleBn ?? null,
+      variantTitle: entry.row?.variantTitle ?? null,
+      sku: entry.row?.sku ?? null,
+      unitPricePaisa: entry.row?.pricePaisa ?? 0,
+      requestedQty: entry.requested.qty,
+      availableStockQty: entry.availableStockQty,
+      effectiveQty: entry.effectiveQty,
+      status: entry.status,
       rawSubtotalPaisa: breakdown?.rawSubtotalPaisa ?? 0,
       bundleDiscountPaisa: breakdown?.bundleDiscountPaisa ?? 0,
       lineTotalPaisa: breakdown?.lineTotalPaisa ?? 0,
@@ -387,26 +452,83 @@ export async function quoteStorefrontCart(
   };
 }
 
-/**
- * Concurrency-safe, idempotent Guest Cash on Delivery checkout inside `withTenant()`.
- */
-export async function placeGuestCodOrder(
-  tenantId: string,
-  input: CodCheckoutRequest,
-  options: PlaceGuestCodOrderOptions = {},
-): Promise<PlaceGuestCodOrderResult> {
-  const validTenantId = uuidSchema.parse(tenantId);
-  const parsed = codCheckoutRequestSchema.parse(input);
-  const deduplicatedLines = deduplicateCartLines(parsed.lines);
-  const payloadHash = computeCanonicalPayloadHash({
-    lines: deduplicatedLines,
-    deliveryZone: parsed.deliveryZone,
-    couponCode: parsed.couponCode,
-    customerName: parsed.customerName,
-    customerPhone: parsed.customerPhone,
-    deliveryAddress: parsed.deliveryAddress,
-    customerNote: parsed.customerNote,
+interface InternalCheckoutParams {
+  validTenantId: string;
+  paymentMethod: PaymentMethod;
+  payloadHash: string;
+  parsedBase: CodCheckoutRequest;
+  mfsDetails: {
+    mfsProvider: MfsProvider;
+    mfsTrxId: string;
+    mfsSenderPhone: string;
+  } | null;
+  options: PlaceGuestCodOrderOptions;
+}
+
+async function resolveIdempotentOrderMatch(
+  tx: DbTx,
+  validTenantId: string,
+  idempotencyKey: string,
+  payloadHash: string,
+  options: PlaceGuestCodOrderOptions,
+): Promise<PlaceGuestCodOrderResult | null> {
+  const [existingOrder] = await tx
+    .select()
+    .from(orders)
+    .where(
+      and(
+        eq(orders.tenantId, validTenantId),
+        eq(orders.idempotencyKey, idempotencyKey),
+      ),
+    )
+    .limit(1);
+
+  if (!existingOrder) {
+    return null;
+  }
+
+  if (existingOrder.payloadHash !== payloadHash) {
+    throw new StorefrontAppError(
+      "IDEMPOTENCY_CONFLICT",
+      "Idempotency key was already used with a different checkout payload.",
+      409,
+    );
+  }
+
+  const existingItems = await tx
+    .select()
+    .from(orderItems)
+    .where(
+      and(
+        eq(orderItems.tenantId, validTenantId),
+        eq(orderItems.orderId, existingOrder.id),
+      ),
+    )
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
+
+  const receiptToken = resolveIdempotentReceiptToken({
+    tenantId: validTenantId,
+    orderId: existingOrder.id,
+    idempotencyKey: existingOrder.idempotencyKey,
+    expectedHash: existingOrder.receiptTokenHash,
+    secret: options.receiptTokenSecret,
+    previousSecret: options.previousReceiptTokenSecret,
   });
+
+  return {
+    created: false,
+    order: existingOrder,
+    items: existingItems,
+    receiptToken,
+  };
+}
+
+async function executeGuestOrderCheckout(
+  params: InternalCheckoutParams,
+): Promise<PlaceGuestCodOrderResult> {
+  const { validTenantId, paymentMethod, payloadHash, parsedBase, mfsDetails, options } =
+    params;
+  const deduplicatedLines = deduplicateCartLines(parsedBase.lines);
 
   const runCheckout = () =>
     withTenant(
@@ -414,56 +536,71 @@ export async function placeGuestCodOrder(
       async (tx) => {
         // 1. Serialize concurrent identical (tenantId, idempotencyKey) retries.
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${validTenantId}::text), hashtext(${parsed.idempotencyKey}))`,
+          sql`SELECT pg_advisory_xact_lock(hashtext(${validTenantId}::text), hashtext(${parsedBase.idempotencyKey}))`,
         );
 
         // 2. Return idempotent match or fail with 409 IDEMPOTENCY_CONFLICT.
-        const [existingOrder] = await tx
-          .select()
-          .from(orders)
-          .where(
-            and(
-              eq(orders.tenantId, validTenantId),
-              eq(orders.idempotencyKey, parsed.idempotencyKey),
-            ),
-          )
-          .limit(1);
+        const idempotentMatch = await resolveIdempotentOrderMatch(
+          tx,
+          validTenantId,
+          parsedBase.idempotencyKey,
+          payloadHash,
+          options,
+        );
+        if (idempotentMatch) {
+          return idempotentMatch;
+        }
 
-        if (existingOrder) {
-          if (existingOrder.payloadHash !== payloadHash) {
-            throw new StorefrontAppError(
-              "IDEMPOTENCY_CONFLICT",
-              "Idempotency key was already used with a different checkout payload.",
-              409,
-            );
-          }
+        // 2b. Manual MFS pre-checks (phone advisory lock before product_variants lock).
+        let snapshottedReceiverNumber: string | null = null;
+        if (paymentMethod === "manual_mfs" && mfsDetails) {
+          const capLockKey = `mfs_cap:${parsedBase.customerPhone}`;
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${validTenantId}::text), hashtext(${capLockKey}))`,
+          );
 
-          const existingItems = await tx
-            .select()
-            .from(orderItems)
+          const [paymentConfig] = await tx
+            .select({
+              accountNumber: tenantPaymentConfigs.accountNumber,
+              isActive: tenantPaymentConfigs.isActive,
+            })
+            .from(tenantPaymentConfigs)
             .where(
               and(
-                eq(orderItems.tenantId, validTenantId),
-                eq(orderItems.orderId, existingOrder.id),
+                eq(tenantPaymentConfigs.tenantId, validTenantId),
+                eq(tenantPaymentConfigs.provider, mfsDetails.mfsProvider),
               ),
             )
-            .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
+            .limit(1);
 
-          const receiptToken = resolveIdempotentReceiptToken({
-            tenantId: validTenantId,
-            orderId: existingOrder.id,
-            idempotencyKey: existingOrder.idempotencyKey,
-            expectedHash: existingOrder.receiptTokenHash,
-            secret: options.receiptTokenSecret,
-            previousSecret: options.previousReceiptTokenSecret,
-          });
+          if (!paymentConfig || !paymentConfig.isActive) {
+            throw new StorefrontAppError(
+              "PAYMENT_METHOD_UNAVAILABLE",
+              "Selected MFS payment method is currently unavailable for this store.",
+              422,
+            );
+          }
+          snapshottedReceiverNumber = paymentConfig.accountNumber;
 
-          return {
-            created: false,
-            order: existingOrder,
-            items: existingItems,
-            receiptToken,
-          };
+          const pendingCountResult = await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.tenantId, validTenantId),
+                eq(orders.customerPhone, parsedBase.customerPhone),
+                eq(orders.paymentStatus, "pending_verification"),
+                ne(orders.orderStatus, "cancelled"),
+              ),
+            );
+          const pendingCount = pendingCountResult[0]?.count ?? 0;
+          if (pendingCount >= MAX_PENDING_MFS_ORDERS_PER_PHONE) {
+            throw new StorefrontAppError(
+              "PENDING_MFS_LIMIT",
+              "Maximum of 3 unverified Manual MFS orders reached for this phone number.",
+              429,
+            );
+          }
         }
 
         // 3. Single-query UNNEST CTE variant update in deterministic variantId ASC order.
@@ -607,7 +744,7 @@ export async function placeGuestCodOrder(
           .where(
             and(
               eq(deliveryRules.tenantId, validTenantId),
-              eq(deliveryRules.zone, parsed.deliveryZone),
+              eq(deliveryRules.zone, parsedBase.deliveryZone),
             ),
           )
           .limit(1);
@@ -657,7 +794,7 @@ export async function placeGuestCodOrder(
           bundlesByProduct.set(bundle.productId, list);
         }
 
-        const couponRow = parsed.couponCode
+        const couponRow = parsedBase.couponCode
           ? (
               await tx
                 .select()
@@ -665,7 +802,7 @@ export async function placeGuestCodOrder(
                 .where(
                   and(
                     eq(coupons.tenantId, validTenantId),
-                    eq(coupons.code, parsed.couponCode),
+                    eq(coupons.code, parsedBase.couponCode),
                   ),
                 )
                 .limit(1)
@@ -683,7 +820,7 @@ export async function placeGuestCodOrder(
               : [],
           })),
           deliveryRule: deliveryRuleRow,
-          requestedCouponCode: parsed.couponCode,
+          requestedCouponCode: parsedBase.couponCode,
           coupon: couponRow
             ? {
                 code: couponRow.code,
@@ -701,7 +838,7 @@ export async function placeGuestCodOrder(
           now,
         });
 
-        if (parsed.couponCode) {
+        if (parsedBase.couponCode) {
           if (waterfall.coupon.status === "MIN_ORDER_NOT_MET") {
             throw new StorefrontAppError(
               "MIN_ORDER_NOT_MET",
@@ -719,8 +856,16 @@ export async function placeGuestCodOrder(
           }
         }
 
+        if (paymentMethod === "manual_mfs" && waterfall.totalPaisa <= 0) {
+          throw new StorefrontAppError(
+            "ZERO_TOTAL_MFS_FORBIDDEN",
+            "Manual MFS cannot be used for ৳0 orders. Confirm using Cash on Delivery.",
+            422,
+          );
+        }
+
         // 5. Generate uuidv7(), Crockford Base32 orderNumber, HMAC receiptToken,
-        // insert orders + order_items, and atomically increment coupons.used_count last.
+        // insert orders + order_items + initial order_events, and update coupons last.
         const idResult = await tx.execute<{ id: string }>(
           sql`SELECT uuidv7() AS id`,
         );
@@ -733,7 +878,7 @@ export async function placeGuestCodOrder(
         const receiptToken = deriveReceiptToken(
           validTenantId,
           orderId,
-          parsed.idempotencyKey,
+          parsedBase.idempotencyKey,
           options.receiptTokenSecret,
         );
         const receiptTokenHash = hashReceiptToken(receiptToken);
@@ -744,20 +889,28 @@ export async function placeGuestCodOrder(
             id: orderId,
             tenantId: validTenantId,
             orderNumber,
-            idempotencyKey: parsed.idempotencyKey,
+            idempotencyKey: parsedBase.idempotencyKey,
             payloadHash,
             receiptTokenHash,
-            customerName: parsed.customerName,
-            customerPhone: parsed.customerPhone,
-            deliveryZone: parsed.deliveryZone,
-            deliveryAddress: parsed.deliveryAddress,
-            customerNote: parsed.customerNote,
-            paymentMethod: "cod",
-            paymentStatus: "unpaid",
+            customerName: parsedBase.customerName,
+            customerPhone: parsedBase.customerPhone,
+            deliveryZone: parsedBase.deliveryZone,
+            deliveryAddress: parsedBase.deliveryAddress,
+            customerNote: parsedBase.customerNote,
+            paymentMethod,
+            paymentStatus:
+              paymentMethod === "manual_mfs"
+                ? "pending_verification"
+                : "unpaid",
             orderStatus: "pending",
-            couponId: couponRow && waterfall.coupon.status === "applied"
-              ? couponRow.id
-              : null,
+            mfsProvider: mfsDetails ? mfsDetails.mfsProvider : null,
+            mfsReceiverNumber: snapshottedReceiverNumber,
+            mfsSenderPhone: mfsDetails ? mfsDetails.mfsSenderPhone : null,
+            mfsTrxId: mfsDetails ? mfsDetails.mfsTrxId : null,
+            couponId:
+              couponRow && waterfall.coupon.status === "applied"
+                ? couponRow.id
+                : null,
             couponCode:
               waterfall.coupon.status === "applied"
                 ? waterfall.coupon.code
@@ -776,7 +929,14 @@ export async function placeGuestCodOrder(
 
         const itemsToInsert = variantRows.map((row, idx) => {
           const breakdown = waterfall.lineBreakdowns[idx];
-          if (!row.product_id || !row.product_title_en || !row.variant_title || !row.sku || row.price_paisa === null || !breakdown) {
+          if (
+            !row.product_id ||
+            !row.product_title_en ||
+            !row.variant_title ||
+            !row.sku ||
+            row.price_paisa === null ||
+            !breakdown
+          ) {
             throw new Error("Incomplete variant snapshot during checkout.");
           }
           return {
@@ -799,6 +959,19 @@ export async function placeGuestCodOrder(
           .insert(orderItems)
           .values(itemsToInsert)
           .returning();
+
+        await tx.insert(orderEvents).values({
+          tenantId: validTenantId,
+          orderId: insertedOrder.id,
+          actorType: "customer",
+          actorUserId: null,
+          eventType: "order_placed",
+          metadataJson: {
+            paymentMethod,
+            ...(mfsDetails ? { mfsProvider: mfsDetails.mfsProvider } : {}),
+            totalPaisa: waterfall.totalPaisa,
+          },
+        });
 
         if (couponRow && waterfall.coupon.status === "applied") {
           const updatedCouponRows = await tx
@@ -880,58 +1053,97 @@ export async function placeGuestCodOrder(
       return withTenant(
         validTenantId,
         async (tx) => {
-          const [existingOrder] = await tx
-            .select()
-            .from(orders)
-            .where(
-              and(
-                eq(orders.tenantId, validTenantId),
-                eq(orders.idempotencyKey, parsed.idempotencyKey),
-              ),
-            )
-            .limit(1);
-
-          if (!existingOrder) {
+          const matched = await resolveIdempotentOrderMatch(
+            tx,
+            validTenantId,
+            parsedBase.idempotencyKey,
+            payloadHash,
+            options,
+          );
+          if (!matched) {
             throw error;
           }
-          if (existingOrder.payloadHash !== payloadHash) {
-            throw new StorefrontAppError(
-              "IDEMPOTENCY_CONFLICT",
-              "Idempotency key was already used with a different checkout payload.",
-              409,
-            );
-          }
-
-          const existingItems = await tx
-            .select()
-            .from(orderItems)
-            .where(
-              and(
-                eq(orderItems.tenantId, validTenantId),
-                eq(orderItems.orderId, existingOrder.id),
-              ),
-            )
-            .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
-
-          const receiptToken = resolveIdempotentReceiptToken({
-            tenantId: validTenantId,
-            orderId: existingOrder.id,
-            idempotencyKey: existingOrder.idempotencyKey,
-            expectedHash: existingOrder.receiptTokenHash,
-            secret: options.receiptTokenSecret,
-            previousSecret: options.previousReceiptTokenSecret,
-          });
-
-          return {
-            created: false,
-            order: existingOrder,
-            items: existingItems,
-            receiptToken,
-          };
+          return matched;
         },
         options.db ? { db: options.db } : undefined,
       );
     }
+
+    if (
+      pgInfo.code === "23505" &&
+      pgInfo.constraint === "orders_tenant_mfs_trx_unique"
+    ) {
+      throw new StorefrontAppError(
+        "DUPLICATE_MFS_TRX_ID",
+        "This Transaction ID has already been submitted for another active order.",
+        409,
+      );
+    }
+
     throw error;
   }
+}
+
+export async function placeGuestCodOrder(
+  tenantId: string,
+  input: CodCheckoutRequest,
+  options: PlaceGuestCodOrderOptions = {},
+): Promise<PlaceGuestCodOrderResult> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const parsed = codCheckoutRequestSchema.parse(input);
+  const deduplicatedLines = deduplicateCartLines(parsed.lines);
+  const payloadHash = computeCanonicalCodPayloadHash({
+    lines: deduplicatedLines,
+    deliveryZone: parsed.deliveryZone,
+    couponCode: parsed.couponCode,
+    customerName: parsed.customerName,
+    customerPhone: parsed.customerPhone,
+    deliveryAddress: parsed.deliveryAddress,
+    customerNote: parsed.customerNote,
+  });
+
+  return executeGuestOrderCheckout({
+    validTenantId,
+    paymentMethod: "cod",
+    payloadHash,
+    parsedBase: parsed,
+    mfsDetails: null,
+    options,
+  });
+}
+
+export async function placeGuestManualMfsOrder(
+  tenantId: string,
+  input: MfsCheckoutRequest,
+  options: PlaceGuestCodOrderOptions = {},
+): Promise<PlaceGuestCodOrderResult> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const parsed = mfsCheckoutRequestSchema.parse(input);
+  const deduplicatedLines = deduplicateCartLines(parsed.lines);
+  const payloadHash = computeCanonicalMfsPayloadHash({
+    paymentMethod: "manual_mfs",
+    mfsProvider: parsed.mfsProvider,
+    mfsTrxId: parsed.mfsTrxId,
+    mfsSenderPhone: parsed.mfsSenderPhone,
+    lines: deduplicatedLines,
+    deliveryZone: parsed.deliveryZone,
+    couponCode: parsed.couponCode,
+    customerName: parsed.customerName,
+    customerPhone: parsed.customerPhone,
+    deliveryAddress: parsed.deliveryAddress,
+    customerNote: parsed.customerNote,
+  });
+
+  return executeGuestOrderCheckout({
+    validTenantId,
+    paymentMethod: "manual_mfs",
+    payloadHash,
+    parsedBase: parsed,
+    mfsDetails: {
+      mfsProvider: parsed.mfsProvider,
+      mfsTrxId: parsed.mfsTrxId,
+      mfsSenderPhone: parsed.mfsSenderPhone,
+    },
+    options,
+  });
 }

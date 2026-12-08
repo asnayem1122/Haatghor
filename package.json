@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@haatghor/courier": "workspace:*",
     "@haatghor/db": "workspace:*",
     "@haatghor/shared": "workspace:*",
     "@haatghor/storage": "workspace:*",

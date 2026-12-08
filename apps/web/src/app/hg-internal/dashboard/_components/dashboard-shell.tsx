@@ -18,6 +18,7 @@ interface DashboardShellProps {
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview" },
+  { href: "/orders", label: "Orders" },
   { href: "/products", label: "Products" },
   { href: "/categories", label: "Categories" },
   { href: "/delivery", label: "Delivery" },
@@ -67,16 +68,16 @@ export function DashboardShell({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#16211D]">
+    <div className="min-h-screen bg-[#FAF7F2] text-[#16211D] print:bg-white print:text-black">
       {tenantStatus === "suspended" && (
-        <div className="border-b border-amber-300 bg-amber-50 px-6 py-2.5 text-sm text-amber-900">
+        <div className="border-b border-amber-300 bg-amber-50 px-6 py-2.5 text-sm text-amber-900 print:hidden">
           Store <strong>{orgSlug}</strong> is currently suspended. Read-only
           mode is active; catalog and store mutations are disabled.
         </div>
       )}
 
-      <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
-        <aside className="w-full border-b border-[#E5E0D8] bg-white p-5 md:min-h-screen md:w-64 md:border-b-0 md:border-r">
+      <div className="mx-auto flex max-w-7xl flex-col md:flex-row print:block print:max-w-none">
+        <aside className="w-full border-b border-[#E5E0D8] bg-white p-5 md:min-h-screen md:w-64 md:border-b-0 md:border-r print:hidden">
           <div className="mb-6 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium uppercase tracking-wider text-[#0F5D45]">
@@ -158,7 +159,7 @@ export function DashboardShell({
           </div>
         </aside>
 
-        <main className="flex-1 p-6 md:p-10">{children}</main>
+        <main className="flex-1 p-6 md:p-10 print:p-0">{children}</main>
       </div>
     </div>
   );

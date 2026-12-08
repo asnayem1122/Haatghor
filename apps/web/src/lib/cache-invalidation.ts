@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 
-export type TenantCacheScope = "profile" | "catalog" | "delivery";
+export type TenantCacheScope = "profile" | "catalog" | "delivery" | "payment";
 
 /**
  * Invalidates Next.js `'use cache'` entries for a single tenant and scope(s).

@@ -8,9 +8,12 @@ import {
 import {
   formatBdtFromPaisa,
   localePreferenceSchema,
+  maskMfsPhone,
+  maskMfsTrxId,
   pickLocalizedText,
   STOREFRONT_COPY,
   THEME_PRESETS,
+  type StorefrontCopyDictionary,
   type ThemePreset,
 } from "@haatghor/shared";
 import {
@@ -56,6 +59,65 @@ function receiptNotFoundResponse(): NextResponse {
     status: 404,
     headers: RECEIPT_SECURITY_HEADERS,
   });
+}
+
+function getOrderStatusLabel(
+  orderStatus: string,
+  copy: StorefrontCopyDictionary,
+): string {
+  switch (orderStatus) {
+    case "confirmed":
+      return copy.receipt.statusConfirmed;
+    case "packed":
+      return copy.receipt.statusPacked;
+    case "shipped":
+      return copy.receipt.statusShipped;
+    case "delivered":
+      return copy.receipt.statusDelivered;
+    case "returned":
+      return copy.receipt.statusReturned;
+    case "cancelled":
+      return copy.receipt.statusCancelled;
+    default:
+      return copy.receipt.statusPending;
+  }
+}
+
+function getPaymentStatusLabel(
+  paymentMethod: string,
+  paymentStatus: string,
+  copy: StorefrontCopyDictionary,
+): string {
+  if (paymentMethod === "manual_mfs") {
+    switch (paymentStatus) {
+      case "paid":
+        return copy.receipt.paymentPaidMfs;
+      case "rejected":
+        return copy.receipt.paymentRejected;
+      default:
+        return copy.receipt.paymentPendingVerification;
+    }
+  }
+  return paymentStatus === "paid"
+    ? copy.receipt.paymentPaidCod
+    : copy.receipt.paymentUnpaidCod;
+}
+
+function getReceiptHeading(
+  orderStatus: string,
+  paymentStatus: string,
+  copy: StorefrontCopyDictionary,
+): string {
+  if (orderStatus === "cancelled") {
+    return copy.receipt.titleCancelled;
+  }
+  if (orderStatus === "delivered") {
+    return copy.receipt.titleDelivered;
+  }
+  if (paymentStatus === "pending_verification") {
+    return copy.receipt.titlePendingReview;
+  }
+  return copy.receipt.title;
 }
 
 function normalizeThemePreset(raw: string): ThemePreset {
@@ -120,7 +182,18 @@ export async function GET(
   const cssVars = getStorefrontThemeCssVars(themePreset, profile.accentHex);
   const tokens = STOREFRONT_THEME_TOKENS[themePreset];
   const copy = STOREFRONT_COPY[effectiveLocale];
-  const { order, items } = record;
+  const { order, items, trackingCode, shipmentStatus } = record;
+  const receiptHeading = getReceiptHeading(
+    order.orderStatus,
+    order.paymentStatus,
+    copy,
+  );
+  const orderStatusLabel = getOrderStatusLabel(order.orderStatus, copy);
+  const paymentStatusLabel = getPaymentStatusLabel(
+    order.paymentMethod,
+    order.paymentStatus,
+    copy,
+  );
 
   const cssVarsInline = Object.entries(cssVars)
     .map(([key, val]) => `${key}: ${val};`)
@@ -172,6 +245,25 @@ export async function GET(
     ? `<p style="margin:0.25rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(order.customerNote)}</p>`
     : "";
 
+  const mfsSummaryHtml =
+    order.paymentMethod === "manual_mfs" &&
+    order.mfsProvider &&
+    order.mfsSenderPhone &&
+    order.mfsTrxId
+      ? `<p data-testid="receipt-mfs-summary" style="margin:0.75rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.mfsSummaryLabel)}: ${escapeHtml(order.mfsProvider.toUpperCase())} &middot; ${escapeHtml(maskMfsPhone(order.mfsSenderPhone))} &middot; <span style="font-family:monospace;">${escapeHtml(maskMfsTrxId(order.mfsTrxId))}</span></p>`
+      : "";
+
+  const trackingHtml = trackingCode
+    ? `<div style="margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--hg-border);font-size:0.8125rem;">
+        <p style="margin:0;">${escapeHtml(copy.receipt.trackingCodeLabel)}: <strong data-testid="receipt-tracking-code" style="font-family:monospace;">${escapeHtml(trackingCode)}</strong></p>
+        ${
+          shipmentStatus
+            ? `<p style="margin:0.25rem 0 0;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.shipmentStatusLabel)}: <span data-testid="receipt-shipment-status">${escapeHtml(shipmentStatus)}</span></p>`
+            : ""
+        }
+      </div>`
+    : "";
+
   const html = `<!doctype html>
 <html lang="${escapeHtml(effectiveLocale)}">
   <head>
@@ -197,14 +289,17 @@ export async function GET(
 
     <main style="max-width:42rem;width:100%;margin:0 auto;flex:1;padding:2rem 1rem;box-sizing:border-box;">
       <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface-muted);border-radius:var(--hg-card-radius);padding:1.5rem;margin-bottom:1.5rem;">
-        <h1 style="margin:0 0 0.5rem;font-size:1.75rem;color:var(--hg-ink);font-family:var(--hg-font-display);">${escapeHtml(copy.receipt.title)}</h1>
+        <h1 data-testid="receipt-heading" style="margin:0 0 0.5rem;font-size:1.75rem;color:var(--hg-ink);font-family:var(--hg-font-display);">${escapeHtml(receiptHeading)}</h1>
         <p style="margin:0 0 0.75rem;font-size:0.875rem;font-weight:600;">
           ${escapeHtml(copy.receipt.orderNumber)}: <span data-testid="receipt-order-number" style="font-family:monospace;">${escapeHtml(order.orderNumber)}</span>
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.75rem;font-weight:600;">
-          <span style="padding:0.25rem 0.75rem;border-radius:9999px;background-color:var(--hg-accent);color:var(--hg-accent-fg);">${escapeHtml(copy.receipt.statusPending)}</span>
-          <span style="padding:0.25rem 0.75rem;border-radius:9999px;border:1px solid var(--hg-border);background-color:var(--hg-surface);color:var(--hg-ink);">${escapeHtml(copy.receipt.paymentUnpaidCod)}</span>
+          <span data-testid="receipt-order-status" style="padding:0.25rem 0.75rem;border-radius:9999px;background-color:var(--hg-accent);color:var(--hg-accent-fg);">${escapeHtml(orderStatusLabel)}</span>
+          <span data-testid="receipt-payment-status" style="padding:0.25rem 0.75rem;border-radius:9999px;border:1px solid var(--hg-border);background-color:var(--hg-surface);color:var(--hg-ink);">${escapeHtml(paymentStatusLabel)}</span>
         </div>
+        ${mfsSummaryHtml}
+        ${trackingHtml}
+        <p style="margin:0.75rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.saveLinkNotice)}</p>
       </section>
 
       <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface);border-radius:var(--hg-card-radius);padding:1.25rem;margin-bottom:1.5rem;font-size:0.875rem;">

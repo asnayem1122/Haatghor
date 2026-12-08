@@ -171,6 +171,30 @@ export default tseslint.config(
     },
   },
   {
+    files: ["packages/courier/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@haatghor/db",
+              message:
+                "@haatghor/courier must remain decoupled from @haatghor/db.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@haatghor/db/*"],
+              message:
+                "@haatghor/courier must remain decoupled from @haatghor/db/*.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
     languageOptions: {
       globals: {

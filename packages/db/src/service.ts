@@ -51,8 +51,10 @@ export {
   getLiveProductVariantStock,
   getOrderReceiptByNumber,
   listActiveStorefrontCatalog,
+  listPublicTenantPaymentConfigs,
   searchActiveStorefrontCatalog,
   type OrderReceiptRecord,
+  type PublicTenantPaymentConfig,
   type StorefrontCatalogSummary,
   type StorefrontCategorySummary,
   type StorefrontProductCard,
@@ -60,6 +62,7 @@ export {
 } from "./services/storefront";
 export {
   placeGuestCodOrder,
+  placeGuestManualMfsOrder,
   quoteStorefrontCart,
   type PlaceGuestCodOrderOptions,
   type PlaceGuestCodOrderResult,
@@ -67,3 +70,36 @@ export {
   type QuotedCartLineStatus,
   type StorefrontCartQuote,
 } from "./services/checkout";
+export {
+  decryptCourierSecret,
+  encryptCourierSecret,
+  getSecretLast4,
+  hashWebhookSecret,
+} from "./services/crypto-vault";
+export {
+  getMerchantOrderDetail,
+  listMerchantOrders,
+  transitionMerchantOrder,
+  type MerchantOrderDetail,
+  type MerchantOrderListItem,
+  type MerchantOrderListResult,
+  type TransitionMerchantOrderInput,
+  type TransitionMerchantOrderResult,
+} from "./services/fulfillment";
+export {
+  applyCourierTrackingSync,
+  applyCourierWebhookEvent,
+  claimCourierDispatch,
+  failCourierDispatch,
+  finalizeCourierDispatch,
+  getCourierSyncContext,
+  getCourierWebhookAuthConfig,
+  getTenantCourierConfigMasked,
+  listTenantPaymentConfigsForDashboard,
+  upsertTenantCourierConfig,
+  upsertTenantPaymentConfig,
+  type ApplyCourierWebhookResult,
+  type ClaimCourierDispatchResult,
+  type CourierSyncContext,
+  type MaskedCourierConfig,
+} from "./services/courier";

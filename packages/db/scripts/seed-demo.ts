@@ -1,23 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { hashPassword } from "better-auth/crypto";
-import { and, eq } from "drizzle-orm";
 import Redis from "ioredis";
-import { createDbClient, createDbPool, type DbClient } from "../src/client";
-import {
-  account,
-  categories,
-  coupons,
-  deliveryRules,
-  member,
-  organization,
-  products,
-  productVariants,
-  tenantProfiles,
-  tenants,
-  user,
-  volumeBundles,
-} from "../src/schema/index";
+import { Pool } from "pg";
 
 function loadEnvFallback(filePath: string): void {
   if (!existsSync(filePath)) {
@@ -303,161 +288,129 @@ const DEMO_SHOPS: readonly DemoShopSeed[] = [
 ];
 
 async function seedShop(
-  db: DbClient,
+  pool: Pool,
   shop: DemoShopSeed,
   passwordHash: string,
 ): Promise<string> {
   // 1. Upsert tenant
-  const [tenant] = await db
-    .insert(tenants)
-    .values({ slug: shop.slug, status: "active" })
-    .onConflictDoUpdate({
-      target: tenants.slug,
-      set: { status: "active", updatedAt: new Date() },
-    })
-    .returning({ id: tenants.id });
-
-  if (!tenant) {
+  const tenantRes = await pool.query<{ id: string }>(
+    `INSERT INTO public.tenants (slug, status)
+     VALUES ($1, 'active')
+     ON CONFLICT (slug) DO UPDATE
+       SET status = 'active', updated_at = now()
+     RETURNING id`,
+    [shop.slug],
+  );
+  const tenantId = tenantRes.rows[0]?.id;
+  if (!tenantId) {
     throw new Error(`Failed to upsert tenant for ${shop.slug}`);
   }
 
   // 2. Upsert tenant profile
-  await db
-    .insert(tenantProfiles)
-    .values({
-      tenantId: tenant.id,
-      displayName: shop.displayName,
-      tagline: shop.tagline,
-      themePreset: shop.themePreset,
-      accentHex: shop.accentHex,
-      defaultLocale: shop.defaultLocale,
-    })
-    .onConflictDoUpdate({
-      target: tenantProfiles.tenantId,
-      set: {
-        displayName: shop.displayName,
-        tagline: shop.tagline,
-        themePreset: shop.themePreset,
-        accentHex: shop.accentHex,
-        defaultLocale: shop.defaultLocale,
-        updatedAt: new Date(),
-      },
-    });
+  await pool.query(
+    `INSERT INTO public.tenant_profiles (
+       tenant_id, display_name, tagline, theme_preset, accent_hex, default_locale
+     )
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (tenant_id) DO UPDATE
+       SET display_name = EXCLUDED.display_name,
+           tagline = EXCLUDED.tagline,
+           theme_preset = EXCLUDED.theme_preset,
+           accent_hex = EXCLUDED.accent_hex,
+           default_locale = EXCLUDED.default_locale,
+           updated_at = now()`,
+    [
+      tenantId,
+      shop.displayName,
+      shop.tagline,
+      shop.themePreset,
+      shop.accentHex,
+      shop.defaultLocale,
+    ],
+  );
 
   // 3. Upsert Better Auth owner user, credential account, organization & member
-  const existingUsers = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.email, shop.ownerEmail))
-    .limit(1);
-
-  const userId = existingUsers[0]?.id ?? shop.ownerUserId;
-  if (!existingUsers[0]) {
-    await db
-      .insert(user)
-      .values({
-        id: userId,
-        name: shop.ownerName,
-        email: shop.ownerEmail,
-        emailVerified: true,
-      })
-      .onConflictDoNothing({ target: user.email });
+  const existingUsers = await pool.query<{ id: string }>(
+    `SELECT id FROM public."user" WHERE email = $1 LIMIT 1`,
+    [shop.ownerEmail],
+  );
+  const userId = existingUsers.rows[0]?.id ?? shop.ownerUserId;
+  if (!existingUsers.rows[0]) {
+    await pool.query(
+      `INSERT INTO public."user" (id, name, email, "emailVerified")
+       VALUES ($1, $2, $3, true)
+       ON CONFLICT (email) DO NOTHING`,
+      [userId, shop.ownerName, shop.ownerEmail],
+    );
   }
 
-  const existingAccounts = await db
-    .select({ id: account.id })
-    .from(account)
-    .where(
-      and(eq(account.userId, userId), eq(account.providerId, "credential")),
-    )
-    .limit(1);
-
-  if (!existingAccounts[0]) {
-    await db.insert(account).values({
-      id: `demo-acc-${shop.slug}-owner`,
-      accountId: userId,
-      providerId: "credential",
-      userId,
-      password: passwordHash,
-    });
+  const existingAccounts = await pool.query<{ id: string }>(
+    `SELECT id FROM public.account
+     WHERE "userId" = $1 AND "providerId" = 'credential'
+     LIMIT 1`,
+    [userId],
+  );
+  if (!existingAccounts.rows[0]) {
+    await pool.query(
+      `INSERT INTO public.account (id, "accountId", "providerId", "userId", password)
+       VALUES ($1, $2, 'credential', $3, $4)`,
+      [`demo-acc-${shop.slug}-owner`, userId, userId, passwordHash],
+    );
   }
 
-  const existingOrgs = await db
-    .select({ id: organization.id })
-    .from(organization)
-    .where(eq(organization.tenantId, tenant.id))
-    .limit(1);
-
-  const orgId = existingOrgs[0]?.id ?? shop.organizationId;
-  if (!existingOrgs[0]) {
-    await db
-      .insert(organization)
-      .values({
-        id: orgId,
-        name: shop.displayName,
-        slug: shop.slug,
-        tenantId: tenant.id,
-      })
-      .onConflictDoNothing({ target: organization.tenantId });
+  const existingOrgs = await pool.query<{ id: string }>(
+    `SELECT id FROM public.organization WHERE tenant_id = $1 LIMIT 1`,
+    [tenantId],
+  );
+  const orgId = existingOrgs.rows[0]?.id ?? shop.organizationId;
+  if (!existingOrgs.rows[0]) {
+    await pool.query(
+      `INSERT INTO public.organization (id, name, slug, tenant_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id) DO NOTHING`,
+      [orgId, shop.displayName, shop.slug, tenantId],
+    );
   }
 
-  await db
-    .insert(member)
-    .values({
-      id: `demo-member-${shop.slug}-owner`,
-      organizationId: orgId,
-      userId,
-      role: "owner",
-    })
-    .onConflictDoNothing({
-      target: [member.organizationId, member.userId],
-    });
+  await pool.query(
+    `INSERT INTO public.member (id, "organizationId", "userId", role)
+     VALUES ($1, $2, $3, 'owner')
+     ON CONFLICT ("organizationId", "userId") DO NOTHING`,
+    [`demo-member-${shop.slug}-owner`, orgId, userId],
+  );
 
   // 4. Upsert delivery rules
   for (const rule of shop.delivery) {
-    await db
-      .insert(deliveryRules)
-      .values({
-        tenantId: tenant.id,
-        zone: rule.zone,
-        feePaisa: rule.feePaisa,
-        freeShippingThresholdPaisa: rule.freeShippingThresholdPaisa,
-      })
-      .onConflictDoUpdate({
-        target: [deliveryRules.tenantId, deliveryRules.zone],
-        set: {
-          feePaisa: rule.feePaisa,
-          freeShippingThresholdPaisa: rule.freeShippingThresholdPaisa,
-          updatedAt: new Date(),
-        },
-      });
+    await pool.query(
+      `INSERT INTO public.delivery_rules (
+         tenant_id, zone, fee_paisa, free_shipping_threshold_paisa
+       )
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id, zone) DO UPDATE
+         SET fee_paisa = EXCLUDED.fee_paisa,
+             free_shipping_threshold_paisa = EXCLUDED.free_shipping_threshold_paisa,
+             updated_at = now()`,
+      [tenantId, rule.zone, rule.feePaisa, rule.freeShippingThresholdPaisa],
+    );
   }
 
   // 5. Upsert categories
   const categoryIdBySlug = new Map<string, string>();
   for (const cat of shop.categories) {
-    const [upsertedCat] = await db
-      .insert(categories)
-      .values({
-        tenantId: tenant.id,
-        slug: cat.slug,
-        nameEn: cat.nameEn,
-        nameBn: cat.nameBn,
-        sortOrder: cat.sortOrder,
-      })
-      .onConflictDoUpdate({
-        target: [categories.tenantId, categories.slug],
-        set: {
-          nameEn: cat.nameEn,
-          nameBn: cat.nameBn,
-          sortOrder: cat.sortOrder,
-          updatedAt: new Date(),
-        },
-      })
-      .returning({ id: categories.id });
-
-    if (upsertedCat) {
-      categoryIdBySlug.set(cat.slug, upsertedCat.id);
+    const catRes = await pool.query<{ id: string }>(
+      `INSERT INTO public.categories (tenant_id, slug, name_en, name_bn, sort_order)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, slug) DO UPDATE
+         SET name_en = EXCLUDED.name_en,
+             name_bn = EXCLUDED.name_bn,
+             sort_order = EXCLUDED.sort_order,
+             updated_at = now()
+       RETURNING id`,
+      [tenantId, cat.slug, cat.nameEn, cat.nameBn, cat.sortOrder],
+    );
+    const catId = catRes.rows[0]?.id;
+    if (catId) {
+      categoryIdBySlug.set(cat.slug, catId);
     }
   }
 
@@ -468,115 +421,112 @@ async function seedShop(
       throw new Error(`Missing categoryId for ${prod.categorySlug}`);
     }
 
-    const [upsertedProd] = await db
-      .insert(products)
-      .values({
-        tenantId: tenant.id,
+    const prodRes = await pool.query<{ id: string }>(
+      `INSERT INTO public.products (
+         tenant_id, category_id, slug, title_en, title_bn,
+         search_keywords, description_en, description_bn, status
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+       ON CONFLICT (tenant_id, slug) DO UPDATE
+         SET category_id = EXCLUDED.category_id,
+             title_en = EXCLUDED.title_en,
+             title_bn = EXCLUDED.title_bn,
+             search_keywords = EXCLUDED.search_keywords,
+             description_en = EXCLUDED.description_en,
+             description_bn = EXCLUDED.description_bn,
+             status = 'active',
+             updated_at = now()
+       RETURNING id`,
+      [
+        tenantId,
         categoryId,
-        slug: prod.slug,
-        titleEn: prod.titleEn,
-        titleBn: prod.titleBn,
-        searchKeywords: prod.searchKeywords,
-        descriptionEn: prod.descriptionEn,
-        descriptionBn: prod.descriptionBn,
-        status: "active",
-      })
-      .onConflictDoUpdate({
-        target: [products.tenantId, products.slug],
-        set: {
-          categoryId,
-          titleEn: prod.titleEn,
-          titleBn: prod.titleBn,
-          searchKeywords: prod.searchKeywords,
-          descriptionEn: prod.descriptionEn,
-          descriptionBn: prod.descriptionBn,
-          status: "active",
-          updatedAt: new Date(),
-        },
-      })
-      .returning({ id: products.id });
-
-    if (!upsertedProd) {
+        prod.slug,
+        prod.titleEn,
+        prod.titleBn,
+        prod.searchKeywords,
+        prod.descriptionEn,
+        prod.descriptionBn,
+      ],
+    );
+    const productId = prodRes.rows[0]?.id;
+    if (!productId) {
       throw new Error(`Failed to upsert product ${prod.slug}`);
     }
 
     for (const variant of prod.variants) {
-      await db
-        .insert(productVariants)
-        .values({
-          tenantId: tenant.id,
-          productId: upsertedProd.id,
-          sku: variant.sku,
-          title: variant.title,
-          optionsJson: variant.optionsJson,
-          pricePaisa: variant.pricePaisa,
-          compareAtPaisa: variant.compareAtPaisa,
-          stockQty: variant.stockQty,
-        })
-        .onConflictDoUpdate({
-          target: [productVariants.tenantId, productVariants.sku],
-          set: {
-            productId: upsertedProd.id,
-            title: variant.title,
-            optionsJson: variant.optionsJson,
-            pricePaisa: variant.pricePaisa,
-            compareAtPaisa: variant.compareAtPaisa,
-            stockQty: variant.stockQty,
-            updatedAt: new Date(),
-          },
-        });
+      await pool.query(
+        `INSERT INTO public.product_variants (
+           tenant_id, product_id, sku, title, options_json,
+           price_paisa, compare_at_paisa, stock_qty
+         )
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)
+         ON CONFLICT (tenant_id, sku) DO UPDATE
+           SET product_id = EXCLUDED.product_id,
+               title = EXCLUDED.title,
+               options_json = EXCLUDED.options_json,
+               price_paisa = EXCLUDED.price_paisa,
+               compare_at_paisa = EXCLUDED.compare_at_paisa,
+               stock_qty = EXCLUDED.stock_qty,
+               updated_at = now()`,
+        [
+          tenantId,
+          productId,
+          variant.sku,
+          variant.title,
+          JSON.stringify(variant.optionsJson),
+          variant.pricePaisa,
+          variant.compareAtPaisa,
+          variant.stockQty,
+        ],
+      );
     }
 
     for (const bundle of prod.bundles) {
-      await db
-        .insert(volumeBundles)
-        .values({
-          tenantId: tenant.id,
-          productId: upsertedProd.id,
-          minQty: bundle.minQty,
-          discountType: bundle.discountType,
-          discountValue: bundle.discountValue,
-        })
-        .onConflictDoUpdate({
-          target: [
-            volumeBundles.tenantId,
-            volumeBundles.productId,
-            volumeBundles.minQty,
-          ],
-          set: {
-            discountType: bundle.discountType,
-            discountValue: bundle.discountValue,
-            updatedAt: new Date(),
-          },
-        });
+      await pool.query(
+        `INSERT INTO public.volume_bundles (
+           tenant_id, product_id, min_qty, discount_type, discount_value
+         )
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, product_id, min_qty) DO UPDATE
+           SET discount_type = EXCLUDED.discount_type,
+               discount_value = EXCLUDED.discount_value,
+               updated_at = now()`,
+        [
+          tenantId,
+          productId,
+          bundle.minQty,
+          bundle.discountType,
+          bundle.discountValue,
+        ],
+      );
     }
   }
 
   // 7. Upsert coupon
-  await db
-    .insert(coupons)
-    .values({
-      tenantId: tenant.id,
-      code: shop.coupon.code,
-      discountType: shop.coupon.discountType,
-      discountValue: shop.coupon.discountValue,
-      maxDiscountPaisa: shop.coupon.maxDiscountPaisa,
-      minOrderPaisa: shop.coupon.minOrderPaisa,
-      isActive: true,
-    })
-    .onConflictDoUpdate({
-      target: [coupons.tenantId, coupons.code],
-      set: {
-        discountType: shop.coupon.discountType,
-        discountValue: shop.coupon.discountValue,
-        maxDiscountPaisa: shop.coupon.maxDiscountPaisa,
-        minOrderPaisa: shop.coupon.minOrderPaisa,
-        isActive: true,
-        updatedAt: new Date(),
-      },
-    });
+  await pool.query(
+    `INSERT INTO public.coupons (
+       tenant_id, code, discount_type, discount_value,
+       max_discount_paisa, min_order_paisa, is_active
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, true)
+     ON CONFLICT (tenant_id, code) DO UPDATE
+       SET discount_type = EXCLUDED.discount_type,
+           discount_value = EXCLUDED.discount_value,
+           max_discount_paisa = EXCLUDED.max_discount_paisa,
+           min_order_paisa = EXCLUDED.min_order_paisa,
+           is_active = true,
+           updated_at = now()`,
+    [
+      tenantId,
+      shop.coupon.code,
+      shop.coupon.discountType,
+      shop.coupon.discountValue,
+      shop.coupon.maxDiscountPaisa,
+      shop.coupon.minOrderPaisa,
+    ],
+  );
 
-  return tenant.id;
+  return tenantId;
 }
 
 async function evictValkeyHostCache(slugs: readonly string[]): Promise<void> {
@@ -628,13 +578,12 @@ async function main(): Promise<void> {
     );
   }
 
-  const pool = createDbPool(migratorUrl, { max: 2 });
-  const db = createDbClient(pool);
+  const pool = new Pool({ connectionString: migratorUrl, max: 2 });
 
   try {
     const demoPasswordHash = await hashPassword("HaatghorDemo#2026");
     for (const shop of DEMO_SHOPS) {
-      const tenantId = await seedShop(db, shop, demoPasswordHash);
+      const tenantId = await seedShop(pool, shop, demoPasswordHash);
       process.stdout.write(
         `Seeded demo shop "${shop.slug}" (tenantId=${tenantId}, owner=${shop.ownerEmail})\n`,
       );
@@ -647,7 +596,7 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   process.stderr.write(
-    `Demo seed failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`,
+    `Demo seed failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );
   process.exitCode = 1;
 });

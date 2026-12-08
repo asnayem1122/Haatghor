@@ -347,20 +347,28 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
 
     // 3. Switch Kalam to Bangla and verify Bengali numerals
     await page.goto("http://kalam.localhost:3000/");
+    const panjabiCard = page.locator(
+      'a[href="/products/handloom-cotton-panjabi"]',
+    );
+    await expect(panjabiCard).toBeVisible();
     await page.getByRole("button", { name: "বাংলা" }).click();
-    await expect(page.getByText("৳১,৮৫০")).toBeVisible();
+    await expect(panjabiCard).toContainText("৳১,৮৫০");
 
     // Switch back to EN for predictable catalog assertions, then verify typo search (EN & BN)
     await page.getByRole("button", { name: "EN" }).click();
-    await expect(page.getByText("৳1,850")).toBeVisible();
+    await expect(panjabiCard).toContainText("৳1,850");
 
     await page.goto("http://kalam.localhost:3000/catalog?q=panjbi");
-    await expect(page.getByText("Handloom Cotton Panjabi")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Handloom Cotton Panjabi" }),
+    ).toBeVisible();
 
     await page.goto(
       `http://kalam.localhost:3000/catalog?q=${encodeURIComponent("পাঞ্জাবি")}`,
     );
-    await expect(page.getByText("Handloom Cotton Panjabi")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Handloom Cotton Panjabi" }),
+    ).toBeVisible();
 
     // 4. Swatch PDP + live stock + volume bundle tier + add 2 to cart
     await page.goto(
@@ -389,7 +397,7 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
 
     await page.getByTestId("cart-coupon-input").fill("EID200");
     await page.getByTestId("cart-coupon-apply").click();
-    await expect(page.getByText("EID200:")).toBeVisible();
+    await expect(page.getByText(/^EID200:/)).toBeVisible();
 
     await page.getByTestId("cart-proceed-checkout").click();
     await expect(page).toHaveURL(/\/checkout$/);
@@ -407,6 +415,7 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
       await page.getByTestId("receipt-order-number").innerText()
     ).trim();
     createdOrderNumbers.push(orderNumber);
+    await expect(page.getByTestId("receipt-total-paisa")).toBeVisible();
 
     // Cart cleared after checkout
     await expect(page.getByTestId("header-cart-count")).toHaveText("0");

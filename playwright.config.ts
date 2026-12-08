@@ -52,6 +52,10 @@ const receiptTokenSecret =
   process.env.RECEIPT_TOKEN_SECRET ??
   "playwright-test-receipt-token-secret-0123456789";
 
+const chromiumHostResolverArgs = [
+  "--host-resolver-rules=MAP *.localhost 127.0.0.1, MAP localhost 127.0.0.1",
+];
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
@@ -59,7 +63,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: "http://127.0.0.1:3000",
     trace: "on-first-retry",
   },
   projects: [
@@ -68,6 +72,9 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
+        launchOptions: {
+          args: chromiumHostResolverArgs,
+        },
       },
     },
     {
@@ -75,16 +82,20 @@ export default defineConfig({
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 390, height: 844 },
+        launchOptions: {
+          args: chromiumHostResolverArgs,
+        },
       },
     },
   ],
   webServer: {
-    command:
-      "node node_modules/next/dist/bin/next start -p 3000 -H localhost",
+    command: "node node_modules/next/dist/bin/next start -p 3000",
     cwd: resolve(repoRoot, "apps/web"),
-    url: "http://localhost:3000/api/health",
+    url: "http://127.0.0.1:3000/api/health",
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
+    stdout: "pipe",
+    stderr: "pipe",
     env: {
       ...process.env,
       NODE_ENV: "production",
@@ -92,7 +103,7 @@ export default defineConfig({
       PORT: "3000",
       ROOT_DOMAIN: "localhost:3000",
       DATABASE_URL: testDatabaseUrl,
-      VALKEY_URL: process.env.VALKEY_URL ?? "redis://localhost:6379",
+      VALKEY_URL: process.env.VALKEY_URL ?? "redis://127.0.0.1:6379",
       S3_PUBLIC_BASE_URL:
         process.env.S3_PUBLIC_BASE_URL ?? "http://localhost:9000/haatghor-media",
       RECEIPT_TOKEN_SECRET: receiptTokenSecret,

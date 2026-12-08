@@ -53,8 +53,8 @@ async function minioSignedRequest(options: {
   key: string;
   contentType?: string;
   body?: Buffer;
-}): Promise<Response> {
-  const endpoint = (process.env.S3_ENDPOINT ?? "http://localhost:9000").replace(
+}): Promise<{ ok: boolean; status: number }> {
+  const endpoint = (process.env.S3_ENDPOINT ?? "http://127.0.0.1:9000").replace(
     /\/+$/,
     "",
   );
@@ -64,6 +64,10 @@ async function minioSignedRequest(options: {
   const secretKey = process.env.S3_SECRET_KEY ?? "haatghor_minio_dev_secret";
 
   const targetUrl = new URL(`${endpoint}/${bucket}/${options.key}`);
+  const connectHost =
+    targetUrl.hostname === "localhost" ? "127.0.0.1" : targetUrl.hostname;
+  const connectPort = Number(targetUrl.port || "9000");
+
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
@@ -110,19 +114,39 @@ async function minioSignedRequest(options: {
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  const fetchHeaders: Record<string, string> = {
+  const reqHeaders: Record<string, string> = {
+    Host: targetUrl.host,
     "x-amz-content-sha256": payloadHash,
     "x-amz-date": amzDate,
     Authorization: authorization,
   };
   if (options.contentType) {
-    fetchHeaders["Content-Type"] = options.contentType;
+    reqHeaders["Content-Type"] = options.contentType;
+  }
+  if (options.body) {
+    reqHeaders["Content-Length"] = String(options.body.byteLength);
   }
 
-  return fetch(targetUrl.toString(), {
-    method: options.method,
-    headers: fetchHeaders,
-    ...(options.body ? { body: new Uint8Array(options.body) } : {}),
+  return new Promise((resolveReq, rejectReq) => {
+    const req = http.request(
+      {
+        hostname: connectHost,
+        port: connectPort,
+        path: targetUrl.pathname,
+        method: options.method,
+        headers: reqHeaders,
+      },
+      (res) => {
+        res.resume();
+        const status = res.statusCode ?? 0;
+        resolveReq({ ok: status >= 200 && status < 300, status });
+      },
+    );
+    req.on("error", rejectReq);
+    if (options.body) {
+      req.write(options.body);
+    }
+    req.end();
   });
 }
 
@@ -170,7 +194,7 @@ async function revalidateTenantCatalog(tenantId: string): Promise<void> {
 }
 
 test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
-  let pool: Pool;
+  let pool: Pool | undefined;
   let kalamTenantId = "";
   let mediaProductId = "";
   let mediaStorageKey = "";
@@ -251,38 +275,42 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
   });
 
   test.afterAll(async () => {
-    if (createdOrderNumbers.length > 0 && kalamTenantId) {
-      await pool.query(
-        `DELETE FROM public.orders WHERE tenant_id = $1 AND order_number = ANY($2::text[])`,
-        [kalamTenantId, createdOrderNumbers],
-      );
-      // Restore demo stock/coupon counts modified during E2E
-      await pool.query(
-        `UPDATE public.product_variants SET stock_qty = 25 WHERE tenant_id = $1 AND sku = 'KLM-PNJ-MID-M'`,
-        [kalamTenantId],
-      );
-      await pool.query(
-        `UPDATE public.coupons SET used_count = 0 WHERE tenant_id = $1 AND code = 'EID200'`,
-        [kalamTenantId],
-      );
-    }
+    try {
+      if (pool && createdOrderNumbers.length > 0 && kalamTenantId) {
+        await pool.query(
+          `DELETE FROM public.orders WHERE tenant_id = $1 AND order_number = ANY($2::text[])`,
+          [kalamTenantId, createdOrderNumbers],
+        );
+        // Restore demo stock/coupon counts modified during E2E
+        await pool.query(
+          `UPDATE public.product_variants SET stock_qty = 25 WHERE tenant_id = $1 AND sku = 'KLM-PNJ-MID-M'`,
+          [kalamTenantId],
+        );
+        await pool.query(
+          `UPDATE public.coupons SET used_count = 0 WHERE tenant_id = $1 AND code = 'EID200'`,
+          [kalamTenantId],
+        );
+      }
 
-    if (mediaProductId && kalamTenantId) {
-      await pool.query(
-        `DELETE FROM public.products WHERE tenant_id = $1 AND id = $2`,
-        [kalamTenantId, mediaProductId],
-      );
-      await revalidateTenantCatalog(kalamTenantId);
-    }
+      if (pool && mediaProductId && kalamTenantId) {
+        await pool.query(
+          `DELETE FROM public.products WHERE tenant_id = $1 AND id = $2`,
+          [kalamTenantId, mediaProductId],
+        );
+        await revalidateTenantCatalog(kalamTenantId).catch(() => undefined);
+      }
 
-    if (mediaStorageKey) {
-      await minioSignedRequest({
-        method: "DELETE",
-        key: mediaStorageKey,
-      }).catch(() => undefined);
+      if (mediaStorageKey) {
+        await minioSignedRequest({
+          method: "DELETE",
+          key: mediaStorageKey,
+        }).catch(() => undefined);
+      }
+    } finally {
+      if (pool) {
+        await pool.end().catch(() => undefined);
+      }
     }
-
-    await pool.end();
   });
 
   test("completes theme isolation, EN/BN switch, typo search, PDP bundle, cart, Guest COD checkout, and receipt guard", async ({

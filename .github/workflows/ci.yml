@@ -42,7 +42,7 @@ jobs:
         env:
           MINIO_ROOT_USER: haatghor_minio
           MINIO_ROOT_PASSWORD: haatghor_minio_dev_secret
-          MINIO_API_CORS_ALLOW_ORIGIN: "http://app.localhost:3000"
+          MINIO_API_CORS_ALLOW_ORIGIN: "*"
         command: server /tmp/data --console-address ":9001"
         ports:
           - 9000:9000

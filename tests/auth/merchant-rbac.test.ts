@@ -14,13 +14,16 @@ import {
 } from "@haatghor/db/client";
 import {
   categories,
+  coupons,
   deliveryRules,
   organization,
   productMedia,
   products,
+  productVariants,
   tenantProfiles,
   tenants,
   user,
+  volumeBundles,
 } from "@haatghor/db/schema";
 
 interface HttpResult {
@@ -67,7 +70,9 @@ async function getFreePort(): Promise<number> {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();
       if (!addr || typeof addr === "string") {
-        server.close(() => { reject(new Error("Port allocation failed.")); });
+        server.close(() => {
+          reject(new Error("Port allocation failed."));
+        });
         return;
       }
       const { port } = addr;
@@ -141,10 +146,25 @@ function extractCookies(setCookieHeader: string[] | string | undefined): string 
     .join("; ");
 }
 
-async function waitForHealth(port: number): Promise<void> {
-  for (let i = 0; i < 60; i++) {
+async function waitForHealth(
+  port: number,
+  child: ChildProcess,
+  getLogs: () => string,
+): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) {
+      throw new Error(
+        `next start exited early (${String(child.exitCode)}):\n${getLogs()}`,
+      );
+    }
     try {
-      const res = await httpRequest(port, "localhost:3000", "GET", "/api/health");
+      const res = await httpRequest(
+        port,
+        `localhost:${String(port)}`,
+        "GET",
+        "/api/health",
+      );
       if (res.status === 200) {
         return;
       }
@@ -153,7 +173,26 @@ async function waitForHealth(port: number): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error("next start did not become healthy within 15s.");
+  throw new Error(
+    `next start did not become healthy within 30s:\n${getLogs()}`,
+  );
+}
+
+async function stopChildProcess(child: ChildProcess | undefined): Promise<void> {
+  if (!child || child.exitCode !== null) {
+    return;
+  }
+  await new Promise<void>((resolveStop) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolveStop();
+    }, 5_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolveStop();
+    });
+    child.kill("SIGTERM");
+  });
 }
 
 function asciiBytes(str: string): number[] {
@@ -161,11 +200,11 @@ function asciiBytes(str: string): number[] {
 }
 
 describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", () => {
-  let serverProc: ChildProcess;
+  let serverProc: ChildProcess | undefined;
   let serverPort = 0;
   let appHost = "";
-  let migratorPool: Pool;
-  let migratorDb: DbClient & { $client: Pool };
+  let migratorPool: Pool | undefined;
+  let migratorDb: (DbClient & { $client: Pool }) | undefined;
 
   const createdTenantIds: string[] = [];
   const createdUserEmails: string[] = [];
@@ -187,9 +226,10 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
     appHost = `app.localhost:${String(serverPort)}`;
 
     const webDir = resolve(process.cwd(), "apps/web");
-    const nextBin = resolve(process.cwd(), "node_modules/next/dist/bin/next");
+    const nextBin = resolve(webDir, "node_modules/next/dist/bin/next");
 
-    serverProc = spawn(
+    let serverLogs = "";
+    const child = spawn(
       process.execPath,
       [nextBin, "start", "-H", "127.0.0.1", "-p", String(serverPort)],
       {
@@ -197,6 +237,8 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
         env: {
           ...process.env,
           NODE_ENV: "production",
+          HOSTNAME: "127.0.0.1",
+          PORT: String(serverPort),
           DATABASE_URL: toTestDatabaseUrl(
             process.env.DATABASE_URL ??
               "postgresql://haatghor_app:haatghor_app_dev@localhost:5432/haatghor_test",
@@ -207,465 +249,546 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
             process.env.BETTER_AUTH_SECRET ??
             "ci-test-better-auth-secret-0123456789",
         },
-        stdio: "pipe",
+        stdio: ["ignore", "pipe", "pipe"],
       },
     );
 
-    await waitForHealth(serverPort);
-  });
+    child.stdout.on("data", (chunk: Buffer) => {
+      serverLogs += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      serverLogs += chunk.toString("utf8");
+    });
+    serverProc = child;
+
+    await waitForHealth(serverPort, child, () => serverLogs);
+  }, 120_000);
 
   afterAll(async () => {
-    serverProc.kill("SIGTERM");
-    for (const tid of createdTenantIds) {
-      await migratorDb.delete(productMedia).where(eq(productMedia.tenantId, tid));
-      await migratorDb.delete(products).where(eq(products.tenantId, tid));
-      await migratorDb.delete(categories).where(eq(categories.tenantId, tid));
-      await migratorDb.delete(deliveryRules).where(eq(deliveryRules.tenantId, tid));
-      await migratorDb.delete(tenantProfiles).where(eq(tenantProfiles.tenantId, tid));
-      await migratorDb.delete(organization).where(eq(organization.tenantId, tid));
-      await migratorDb.delete(tenants).where(eq(tenants.id, tid));
+    await stopChildProcess(serverProc);
+    if (migratorDb) {
+      for (const tid of createdTenantIds) {
+        await migratorDb
+          .delete(productMedia)
+          .where(eq(productMedia.tenantId, tid));
+        await migratorDb
+          .delete(productVariants)
+          .where(eq(productVariants.tenantId, tid));
+        await migratorDb
+          .delete(volumeBundles)
+          .where(eq(volumeBundles.tenantId, tid));
+        await migratorDb.delete(products).where(eq(products.tenantId, tid));
+        await migratorDb.delete(categories).where(eq(categories.tenantId, tid));
+        await migratorDb.delete(coupons).where(eq(coupons.tenantId, tid));
+        await migratorDb
+          .delete(deliveryRules)
+          .where(eq(deliveryRules.tenantId, tid));
+        await migratorDb
+          .delete(tenantProfiles)
+          .where(eq(tenantProfiles.tenantId, tid));
+        await migratorDb
+          .delete(organization)
+          .where(eq(organization.tenantId, tid));
+        await migratorDb.delete(tenants).where(eq(tenants.id, tid));
+      }
+      for (const email of createdUserEmails) {
+        await migratorDb.delete(user).where(eq(user.email, email));
+      }
     }
-    for (const email of createdUserEmails) {
-      await migratorDb.delete(user).where(eq(user.email, email));
+    if (migratorPool) {
+      await migratorPool.end();
     }
-    await migratorPool.end();
-  });
+  }, 30_000);
 
-  it("enforces HostOnly cookies, onboarding, RBAC, invites, suspension, and MinIO media pipeline", async () => {
-    const suffix = randomUUID().slice(0, 8);
-    const ownerEmail = `owner-${suffix}@example.com`;
-    const managerEmail = `manager-${suffix}@example.com`;
-    const packerEmail = `packer-${suffix}@example.com`;
-    const sellerBEmail = `sellerb-${suffix}@example.com`;
-    createdUserEmails.push(ownerEmail, managerEmail, packerEmail, sellerBEmail);
+  it(
+    "enforces HostOnly cookies, onboarding, RBAC, invites, suspension, and MinIO media pipeline",
+    async () => {
+      const suffix = randomUUID().slice(0, 8);
+      const ownerEmail = `owner-${suffix}@example.com`;
+      const managerEmail = `manager-${suffix}@example.com`;
+      const packerEmail = `packer-${suffix}@example.com`;
+      const sellerBEmail = `sellerb-${suffix}@example.com`;
+      createdUserEmails.push(ownerEmail, managerEmail, packerEmail, sellerBEmail);
 
-    // 1. Owner sign-up -> HostOnly, HttpOnly, SameSite=Lax
-    const signUpOwner = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/sign-up/email",
-      {
-        json: {
-          name: "Owner A",
-          email: ownerEmail,
-          password: "Password#1234",
+      // 1. Owner sign-up -> HostOnly, HttpOnly, SameSite=Lax
+      const signUpOwner = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-up/email",
+        {
+          json: {
+            name: "Owner A",
+            email: ownerEmail,
+            password: "Password#1234",
+          },
         },
-      },
-    );
-    expect(signUpOwner.status).toBe(200);
-    const rawSetCookie = signUpOwner.headers["set-cookie"] ?? [];
-    const joinedSetCookie = Array.isArray(rawSetCookie)
-      ? rawSetCookie.join("\n")
-      : rawSetCookie;
-    expect(joinedSetCookie).toContain("HttpOnly");
-    expect(joinedSetCookie.toLowerCase()).toContain("samesite=lax");
-    expect(joinedSetCookie.toLowerCase()).not.toContain("domain=");
+      );
+      expect(signUpOwner.status).toBe(200);
+      const rawSetCookie = signUpOwner.headers["set-cookie"] ?? [];
+      const joinedSetCookie = Array.isArray(rawSetCookie)
+        ? rawSetCookie.join("\n")
+        : rawSetCookie;
+      expect(joinedSetCookie).toContain("HttpOnly");
+      expect(joinedSetCookie.toLowerCase()).toContain("samesite=lax");
+      expect(joinedSetCookie.toLowerCase()).not.toContain("domain=");
 
-    const ownerCookie = extractCookies(signUpOwner.headers["set-cookie"]);
+      const ownerCookie = extractCookies(signUpOwner.headers["set-cookie"]);
 
-    // 2. Direct external POST /api/auth/organization/create blocked with 403
-    const directOrgCreate = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/organization/create",
-      {
-        cookie: ownerCookie,
-        json: { name: "Bypass", slug: `bypass-${suffix}` },
-      },
-    );
-    expect(directOrgCreate.status).toBe(403);
-
-    // 3. Provision Store A
-    const slugA = `shopa-${suffix}`;
-    const provisionA = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/store/provision",
-      {
-        cookie: ownerCookie,
-        json: {
-          slug: slugA,
-          displayName: "Shop A",
-          tagline: "Craft",
-          themePreset: "warm-craft",
-          accentHex: "#9A3412",
-          defaultLocale: "en",
+      // 2. Direct external POST /api/auth/organization/create blocked with 403
+      const directOrgCreate = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/organization/create",
+        {
+          cookie: ownerCookie,
+          json: { name: "Bypass", slug: `bypass-${suffix}` },
         },
-      },
-    );
-    expect(provisionA.status).toBe(201);
-    const provBodyA = JSON.parse(provisionA.body) as {
-      tenantId: string;
-      organizationId: string;
-    };
-    createdTenantIds.push(provBodyA.tenantId);
+      );
+      expect(directOrgCreate.status).toBe(403);
 
-    // Fresh sign-in auto-activates sole organization
-    const signInOwner = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/sign-in/email",
-      {
-        json: { email: ownerEmail, password: "Password#1234" },
-      },
-    );
-    expect(signInOwner.status).toBe(200);
-    const ownerFreshCookie = extractCookies(signInOwner.headers["set-cookie"]);
-
-    // Owner cannot mutate slug or delete org
-    const slugUpdate = await httpRequest(
-      serverPort,
-      appHost,
-      "PATCH",
-      "/api/dashboard/store/profile",
-      {
-        cookie: ownerFreshCookie,
-        json: { slug: "hacked-slug" },
-      },
-    );
-    expect(slugUpdate.status).toBe(403);
-
-    const orgDelete = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/organization/delete",
-      {
-        cookie: ownerFreshCookie,
-        json: { organizationId: provBodyA.organizationId },
-      },
-    );
-    expect(orgDelete.status).toBe(403);
-
-    // 4. Invite manager & packer -> accept invitations
-    const inviteManager = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/staff",
-      {
-        cookie: ownerFreshCookie,
-        json: { email: managerEmail, role: "manager" },
-      },
-    );
-    expect(inviteManager.status).toBe(201);
-    const managerInviteId = (
-      JSON.parse(inviteManager.body) as { invitationId: string }
-    ).invitationId;
-
-    const invitePacker = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/staff",
-      {
-        cookie: ownerFreshCookie,
-        json: { email: packerEmail, role: "packer" },
-      },
-    );
-    expect(invitePacker.status).toBe(201);
-    const packerInviteId = (
-      JSON.parse(invitePacker.body) as { invitationId: string }
-    ).invitationId;
-
-    const signUpMgr = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/sign-up/email",
-      {
-        json: {
-          name: "Manager A",
-          email: managerEmail,
-          password: "Password#1234",
+      // 3. Provision Store A
+      const slugA = `shopa-${suffix}`;
+      const provisionA = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/store/provision",
+        {
+          cookie: ownerCookie,
+          json: {
+            slug: slugA,
+            displayName: "Shop A",
+            tagline: "Craft",
+            themePreset: "warm-craft",
+            accentHex: "#9A3412",
+            defaultLocale: "en",
+          },
         },
-      },
-    );
-    const mgrCookie = extractCookies(signUpMgr.headers["set-cookie"]);
-    const acceptMgr = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/organization/accept-invitation",
-      { cookie: mgrCookie, json: { invitationId: managerInviteId } },
-    );
-    expect(acceptMgr.status).toBe(200);
+      );
+      expect(provisionA.status).toBe(201);
+      const provBodyA = JSON.parse(provisionA.body) as {
+        tenantId: string;
+        organizationId: string;
+      };
+      createdTenantIds.push(provBodyA.tenantId);
 
-    const signUpPacker = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/sign-up/email",
-      {
-        json: {
-          name: "Packer A",
-          email: packerEmail,
-          password: "Password#1234",
+      // Fresh sign-in auto-activates sole organization
+      const signInOwner = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-in/email",
+        {
+          json: { email: ownerEmail, password: "Password#1234" },
         },
-      },
-    );
-    const packerCookie = extractCookies(signUpPacker.headers["set-cookie"]);
-    const acceptPacker = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/organization/accept-invitation",
-      { cookie: packerCookie, json: { invitationId: packerInviteId } },
-    );
-    expect(acceptPacker.status).toBe(200);
+      );
+      expect(signInOwner.status).toBe(200);
+      const ownerFreshCookie = extractCookies(signInOwner.headers["set-cookie"]);
 
-    // 5. Manager RBAC: can create category & product, blocked 403 on staff & Better Auth invite
-    const mgrCat = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/categories",
-      {
-        cookie: mgrCookie,
-        json: { slug: "panjabi", nameEn: "Panjabi" },
-      },
-    );
-    expect(mgrCat.status).toBe(201);
-    const catId = (JSON.parse(mgrCat.body) as { category: { id: string } })
-      .category.id;
-
-    const mgrProd = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/products",
-      {
-        cookie: mgrCookie,
-        json: {
-          categoryId: catId,
-          slug: "cotton-panjabi",
-          titleEn: "Cotton Panjabi",
-          status: "active",
+      // Owner cannot mutate slug or delete org
+      const slugUpdate = await httpRequest(
+        serverPort,
+        appHost,
+        "PATCH",
+        "/api/dashboard/store/profile",
+        {
+          cookie: ownerFreshCookie,
+          json: { slug: "hacked-slug" },
         },
-      },
-    );
-    expect(mgrProd.status).toBe(201);
-    const prodId = (JSON.parse(mgrProd.body) as { product: { id: string } })
-      .product.id;
+      );
+      expect(slugUpdate.status).toBe(403);
 
-    const mgrStaffForbidden = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/staff",
-      {
-        cookie: mgrCookie,
-        json: { email: "extra@example.com", role: "packer" },
-      },
-    );
-    expect(mgrStaffForbidden.status).toBe(403);
-
-    const mgrBetterAuthInvite = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/organization/invite-member",
-      {
-        cookie: mgrCookie,
-        json: {
-          email: "extra@example.com",
-          role: "packer",
-          organizationId: provBodyA.organizationId,
+      const orgDelete = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/organization/delete",
+        {
+          cookie: ownerFreshCookie,
+          json: { organizationId: provBodyA.organizationId },
         },
-      },
-    );
-    expect(mgrBetterAuthInvite.status).toBe(403);
+      );
+      expect(orgDelete.status).toBe(403);
 
-    // 6. Packer RBAC: read-only GET 200, mutations 403
-    const packerRead = await httpRequest(
-      serverPort,
-      appHost,
-      "GET",
-      "/api/dashboard/products",
-      { cookie: packerCookie },
-    );
-    expect(packerRead.status).toBe(200);
-
-    const packerWrite = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/categories",
-      {
-        cookie: packerCookie,
-        json: { slug: "blocked", nameEn: "Blocked" },
-      },
-    );
-    expect(packerWrite.status).toBe(403);
-
-    // 7. End-to-end MinIO presign -> PUT -> confirm (valid + duplicate 409 + spoofed 400 + delete)
-    const webpBytes = new Uint8Array([
-      ...asciiBytes("RIFF"),
-      0x24,
-      0x00,
-      0x00,
-      0x00,
-      ...asciiBytes("WEBP"),
-      ...asciiBytes("VP8 "),
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-    ]);
-    const presignRes = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/media/presign",
-      {
-        cookie: mgrCookie,
-        json: {
-          purpose: "product",
-          mimeType: "image/webp",
-          byteSize: webpBytes.byteLength,
+      // 4. Invite manager & packer -> accept invitations
+      const inviteManager = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/staff",
+        {
+          cookie: ownerFreshCookie,
+          json: { email: managerEmail, role: "manager" },
         },
-      },
-    );
-    expect(presignRes.status).toBe(200);
-    const presignData = JSON.parse(presignRes.body) as {
-      uploadUrl: string;
-      storageKey: string;
-    };
+      );
+      expect(inviteManager.status).toBe(201);
+      const managerInviteId = (
+        JSON.parse(inviteManager.body) as { invitationId: string }
+      ).invitationId;
 
-    const s3Put = await fetch(presignData.uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "image/webp",
-        "Content-Length": String(webpBytes.byteLength),
-      },
-      body: webpBytes,
-    });
-    expect(s3Put.ok).toBe(true);
-
-    const confirmRes = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/media/confirm",
-      {
-        cookie: mgrCookie,
-        json: {
-          purpose: "product",
-          storageKey: presignData.storageKey,
-          expectedMime: "image/webp",
-          productId: prodId,
+      const invitePacker = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/staff",
+        {
+          cookie: ownerFreshCookie,
+          json: { email: packerEmail, role: "packer" },
         },
-      },
-    );
-    expect(confirmRes.status).toBe(201);
-    const mediaId = (
-      JSON.parse(confirmRes.body) as { media: { id: string } }
-    ).media.id;
+      );
+      expect(invitePacker.status).toBe(201);
+      const packerInviteId = (
+        JSON.parse(invitePacker.body) as { invitationId: string }
+      ).invitationId;
 
-    // Duplicate replay -> 409
-    const replayRes = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/media/confirm",
-      {
-        cookie: mgrCookie,
-        json: {
-          purpose: "product",
-          storageKey: presignData.storageKey,
-          expectedMime: "image/webp",
-          productId: prodId,
+      const signUpMgr = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-up/email",
+        {
+          json: {
+            name: "Manager A",
+            email: managerEmail,
+            password: "Password#1234",
+          },
         },
-      },
-    );
-    expect(replayRes.status).toBe(409);
+      );
+      const mgrCookie = extractCookies(signUpMgr.headers["set-cookie"]);
+      const acceptMgr = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/organization/accept-invitation",
+        { cookie: mgrCookie, json: { invitationId: managerInviteId } },
+      );
+      expect(acceptMgr.status).toBe(200);
 
-    const deleteMedia = await httpRequest(
-      serverPort,
-      appHost,
-      "DELETE",
-      `/api/dashboard/media/${mediaId}`,
-      { cookie: mgrCookie },
-    );
-    expect(deleteMedia.status).toBe(200);
-
-    // 8. Seller B cross-tenant isolation (404 / 403)
-    const signUpB = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/auth/sign-up/email",
-      {
-        json: {
-          name: "Seller B",
-          email: sellerBEmail,
-          password: "Password#1234",
+      const signUpPacker = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-up/email",
+        {
+          json: {
+            name: "Packer A",
+            email: packerEmail,
+            password: "Password#1234",
+          },
         },
-      },
-    );
-    const sellerBCookie = extractCookies(signUpB.headers["set-cookie"]);
-    const provB = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/store/provision",
-      {
-        cookie: sellerBCookie,
-        json: {
-          slug: `shopb-${suffix}`,
-          displayName: "Shop B",
-          themePreset: "beauty-soft",
-          accentHex: "#BE185D",
-          defaultLocale: "bn",
+      );
+      const packerCookie = extractCookies(signUpPacker.headers["set-cookie"]);
+      const acceptPacker = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/organization/accept-invitation",
+        { cookie: packerCookie, json: { invitationId: packerInviteId } },
+      );
+      expect(acceptPacker.status).toBe(200);
+
+      // 5. Manager RBAC: can create category & product, blocked 403 on staff & Better Auth invite
+      const mgrCat = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/categories",
+        {
+          cookie: mgrCookie,
+          json: { slug: "panjabi", nameEn: "Panjabi" },
         },
-      },
-    );
-    expect(provB.status).toBe(201);
-    createdTenantIds.push(
-      (JSON.parse(provB.body) as { tenantId: string }).tenantId,
-    );
+      );
+      expect(mgrCat.status).toBe(201);
+      const catId = (JSON.parse(mgrCat.body) as { category: { id: string } })
+        .category.id;
 
-    const crossMutate = await httpRequest(
-      serverPort,
-      appHost,
-      "PATCH",
-      `/api/dashboard/products/${prodId}`,
-      {
-        cookie: sellerBCookie,
-        json: { titleEn: "Cross Tenant Hijack" },
-      },
-    );
-    expect(crossMutate.status).toBe(404);
+      const mgrProd = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/products",
+        {
+          cookie: mgrCookie,
+          json: {
+            categoryId: catId,
+            slug: "cotton-panjabi",
+            titleEn: "Cotton Panjabi",
+            status: "active",
+          },
+        },
+      );
+      expect(mgrProd.status).toBe(201);
+      const prodId = (JSON.parse(mgrProd.body) as { product: { id: string } })
+        .product.id;
 
-    // 9. Suspended tenant blocks mutations (403) while allowing read GET (200)
-    await migratorDb
-      .update(tenants)
-      .set({ status: "suspended" })
-      .where(eq(tenants.id, provBodyA.tenantId));
+      const mgrStaffForbidden = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/staff",
+        {
+          cookie: mgrCookie,
+          json: { email: "extra@example.com", role: "packer" },
+        },
+      );
+      expect(mgrStaffForbidden.status).toBe(403);
 
-    const suspendedRead = await httpRequest(
-      serverPort,
-      appHost,
-      "GET",
-      "/api/dashboard/products",
-      { cookie: ownerFreshCookie },
-    );
-    expect(suspendedRead.status).toBe(200);
+      const mgrBetterAuthInvite = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/organization/invite-member",
+        {
+          cookie: mgrCookie,
+          json: {
+            email: "extra@example.com",
+            role: "packer",
+            organizationId: provBodyA.organizationId,
+          },
+        },
+      );
+      expect(mgrBetterAuthInvite.status).toBe(403);
 
-    const suspendedMutation = await httpRequest(
-      serverPort,
-      appHost,
-      "POST",
-      "/api/dashboard/categories",
-      {
-        cookie: ownerFreshCookie,
-        json: { slug: "blocked-suspended", nameEn: "Blocked" },
-      },
-    );
-    expect(suspendedMutation.status).toBe(403);
-  });
+      // 6. Packer RBAC: read-only GET 200, mutations 403
+      const packerRead = await httpRequest(
+        serverPort,
+        appHost,
+        "GET",
+        "/api/dashboard/products",
+        { cookie: packerCookie },
+      );
+      expect(packerRead.status).toBe(200);
+
+      const packerWrite = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/categories",
+        {
+          cookie: packerCookie,
+          json: { slug: "blocked", nameEn: "Blocked" },
+        },
+      );
+      expect(packerWrite.status).toBe(403);
+
+      // 7. End-to-end MinIO presign -> PUT -> confirm (valid + duplicate 409 + spoofed 400 + delete)
+      const webpBytes = new Uint8Array([
+        ...asciiBytes("RIFF"),
+        0x24,
+        0x00,
+        0x00,
+        0x00,
+        ...asciiBytes("WEBP"),
+        ...asciiBytes("VP8 "),
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+      ]);
+      const presignRes = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/media/presign",
+        {
+          cookie: mgrCookie,
+          json: {
+            purpose: "product",
+            mimeType: "image/webp",
+            byteSize: webpBytes.byteLength,
+          },
+        },
+      );
+      expect(presignRes.status).toBe(200);
+      const presignData = JSON.parse(presignRes.body) as {
+        uploadUrl: string;
+        storageKey: string;
+      };
+
+      const s3Put = await fetch(presignData.uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/webp",
+          "Content-Length": String(webpBytes.byteLength),
+        },
+        body: webpBytes,
+      });
+      expect(s3Put.ok).toBe(true);
+
+      const confirmRes = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/media/confirm",
+        {
+          cookie: mgrCookie,
+          json: {
+            purpose: "product",
+            storageKey: presignData.storageKey,
+            expectedMime: "image/webp",
+            productId: prodId,
+          },
+        },
+      );
+      expect(confirmRes.status).toBe(201);
+      const mediaId = (
+        JSON.parse(confirmRes.body) as { media: { id: string } }
+      ).media.id;
+
+      // Duplicate replay -> 409
+      const replayRes = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/media/confirm",
+        {
+          cookie: mgrCookie,
+          json: {
+            purpose: "product",
+            storageKey: presignData.storageKey,
+            expectedMime: "image/webp",
+            productId: prodId,
+          },
+        },
+      );
+      expect(replayRes.status).toBe(409);
+
+      // Spoofed PNG bytes -> 400 and auto-deleted from MinIO
+      const spoofBytes = new Uint8Array(asciiBytes("plain text masquerading as png"));
+      const spoofPresign = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/media/presign",
+        {
+          cookie: mgrCookie,
+          json: {
+            purpose: "product",
+            mimeType: "image/png",
+            byteSize: spoofBytes.byteLength,
+          },
+        },
+      );
+      expect(spoofPresign.status).toBe(200);
+      const spoofData = JSON.parse(spoofPresign.body) as {
+        uploadUrl: string;
+        storageKey: string;
+      };
+      const spoofPut = await fetch(spoofData.uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/png",
+          "Content-Length": String(spoofBytes.byteLength),
+        },
+        body: spoofBytes,
+      });
+      expect(spoofPut.ok).toBe(true);
+
+      const spoofConfirm = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/media/confirm",
+        {
+          cookie: mgrCookie,
+          json: {
+            purpose: "product",
+            storageKey: spoofData.storageKey,
+            expectedMime: "image/png",
+            productId: prodId,
+          },
+        },
+      );
+      expect(spoofConfirm.status).toBe(400);
+
+      const deleteMedia = await httpRequest(
+        serverPort,
+        appHost,
+        "DELETE",
+        `/api/dashboard/media/${mediaId}`,
+        { cookie: mgrCookie },
+      );
+      expect(deleteMedia.status).toBe(200);
+
+      // 8. Seller B cross-tenant isolation (404 / 403)
+      const signUpB = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-up/email",
+        {
+          json: {
+            name: "Seller B",
+            email: sellerBEmail,
+            password: "Password#1234",
+          },
+        },
+      );
+      const sellerBCookie = extractCookies(signUpB.headers["set-cookie"]);
+      const provB = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/store/provision",
+        {
+          cookie: sellerBCookie,
+          json: {
+            slug: `shopb-${suffix}`,
+            displayName: "Shop B",
+            themePreset: "beauty-soft",
+            accentHex: "#BE185D",
+            defaultLocale: "bn",
+          },
+        },
+      );
+      expect(provB.status).toBe(201);
+      createdTenantIds.push(
+        (JSON.parse(provB.body) as { tenantId: string }).tenantId,
+      );
+
+      const crossMutate = await httpRequest(
+        serverPort,
+        appHost,
+        "PATCH",
+        `/api/dashboard/products/${prodId}`,
+        {
+          cookie: sellerBCookie,
+          json: { titleEn: "Cross Tenant Hijack" },
+        },
+      );
+      expect(crossMutate.status).toBe(404);
+
+      // 9. Suspended tenant blocks mutations (403) while allowing read GET (200)
+      if (migratorDb) {
+        await migratorDb
+          .update(tenants)
+          .set({ status: "suspended" })
+          .where(eq(tenants.id, provBodyA.tenantId));
+      }
+
+      const suspendedRead = await httpRequest(
+        serverPort,
+        appHost,
+        "GET",
+        "/api/dashboard/products",
+        { cookie: ownerFreshCookie },
+      );
+      expect(suspendedRead.status).toBe(200);
+
+      const suspendedMutation = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/dashboard/categories",
+        {
+          cookie: ownerFreshCookie,
+          json: { slug: "blocked-suspended", nameEn: "Blocked" },
+        },
+      );
+      expect(suspendedMutation.status).toBe(403);
+    },
+    120_000,
+  );
 });

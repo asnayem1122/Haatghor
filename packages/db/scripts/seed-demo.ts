@@ -614,7 +614,9 @@ async function evictValkeyHostCache(slugs: readonly string[]): Promise<void> {
       `Warning: Valkey host cache eviction skipped (${error instanceof Error ? error.message : String(error)})\n`,
     );
   } finally {
-    client.disconnect();
+    await client.quit().catch(() => {
+      client.disconnect();
+    });
   }
 }
 

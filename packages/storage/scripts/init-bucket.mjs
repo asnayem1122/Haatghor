@@ -6,6 +6,26 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
+function isBucketAlreadyExistsError(error) {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  return (
+    error.name === "BucketAlreadyOwnedByYou" ||
+    error.name === "BucketAlreadyExists"
+  );
+}
+
+function isNotImplementedError(error) {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  return (
+    error.name === "NotImplemented" ||
+    error.$metadata?.httpStatusCode === 501
+  );
+}
+
 const endpoint = process.env.S3_ENDPOINT ?? "http://localhost:9000";
 const region = process.env.S3_REGION ?? "us-east-1";
 const bucket = process.env.S3_BUCKET ?? "haatghor-media";
@@ -23,7 +43,13 @@ const client = new S3Client({
 try {
   await client.send(new HeadBucketCommand({ Bucket: bucket }));
 } catch {
-  await client.send(new CreateBucketCommand({ Bucket: bucket }));
+  try {
+    await client.send(new CreateBucketCommand({ Bucket: bucket }));
+  } catch (createErr) {
+    if (!isBucketAlreadyExistsError(createErr)) {
+      throw createErr;
+    }
+  }
 }
 
 await client.send(
@@ -43,20 +69,30 @@ await client.send(
   }),
 );
 
-await client.send(
-  new PutBucketCorsCommand({
-    Bucket: bucket,
-    CORSConfiguration: {
-      CORSRules: [
-        {
-          AllowedOrigins: ["http://app.localhost:3000"],
-          AllowedMethods: ["GET", "PUT", "HEAD"],
-          AllowedHeaders: ["*"],
-          MaxAgeSeconds: 3600,
-        },
-      ],
-    },
-  }),
-);
+try {
+  await client.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedOrigins: ["http://app.localhost:3000"],
+            AllowedMethods: ["GET", "PUT", "HEAD"],
+            AllowedHeaders: ["*"],
+            MaxAgeSeconds: 3600,
+          },
+        ],
+      },
+    }),
+  );
+} catch (corsErr) {
+  if (isNotImplementedError(corsErr)) {
+    process.stdout.write(
+      `Notice: S3 PutBucketCors returned NotImplemented at ${endpoint}; relying on MINIO_API_CORS_ALLOW_ORIGIN.\n`,
+    );
+  } else {
+    throw corsErr;
+  }
+}
 
 process.stdout.write(`Initialized S3/MinIO bucket "${bucket}" at ${endpoint}\n`);

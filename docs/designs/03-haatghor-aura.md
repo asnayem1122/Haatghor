@@ -81,7 +81,7 @@ apps/web/src/proxy.ts (normalizes host -> active tenantId; maps hg_locale cookie
 ```
 
 * **Parallel Layout/Page Guard (`requireActiveStorefrontContext`):** Because Next.js App Router executes layout and child pages concurrently, a helper wrapped in React `cache()` validates resolved `tenantId` (UUID matching `x-haatghor-tenant-id`) and `localePref` (`"default" | "en" | "bn"`), calling `notFound()` on mismatch before any database query.
-* **Receipt HTTP Headers vs. Metadata:** Because `page.tsx` cannot set custom HTTP response headers directly, `apps/web/src/proxy.ts` sets `Cache-Control: no-store, private` and `Referrer-Policy: no-referrer` on storefront `/orders` and `/orders/*` responses, while `orders/[orderNumber]/page.tsx` `generateMetadata()` sets `robots: { index: false, follow: false }` and `referrer: "no-referrer"`.
+* **Receipt HTTP Headers vs. Metadata:** `apps/web/src/proxy.ts` sets `Cache-Control: no-store, private` and `Referrer-Policy: no-referrer` on storefront `/orders` and `/orders/*` responses, and `orders/[orderNumber]/route.ts` implements a non-streaming Route Handler returning a true HTTP `404` on missing/invalid `?token=` (avoiding Next.js 16.5 `<Suspense>` `200` status streaming) along with `Cache-Control: no-store, private`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, and `<meta name="robots" content="noindex, nofollow">`.
 * **Public Storefront Links:** All `<Link>`, `router.push()`, and `redirect()` targets use public paths (`/`, `/catalog`, `/products/[slug]`, `/cart`, `/checkout`, `/orders/[orderNumber]`), never `/hg-internal/sites/...`.
 
 ### 2. Next.js 16.5 `'use cache'` & PPR Boundary (`DEC-ARCH-07`)
@@ -122,7 +122,7 @@ All money columns use PostgreSQL `integer` (`number` in JS) with `>= 0` `CHECK` 
    * Composite FK `(tenant_id, order_id) REFERENCES orders(tenant_id, id) ON DELETE CASCADE`.
 4. **Custom SQL (`0005_*`):**
    * `ALTER TABLE "orders" FORCE ROW LEVEL SECURITY;` and `ALTER TABLE "order_items" FORCE ROW LEVEL SECURITY;`
-   * Column-scoped nullable composite FKs: `orders(tenant_id, coupon_id) REFERENCES coupons(tenant_id, id) ON DELETE SET NULL (coupon_id)`, `order_items(tenant_id, product_id) REFERENCES products(tenant_id, id) ON DELETE SET NULL (product_id)`, `order_items(tenant_id, product_id, variant_id) REFERENCES product_variants(tenant_id, product_id, id) ON DELETE SET NULL (variant_id)`.
+   * Column-scoped nullable composite FKs: `orders(tenant_id, coupon_id) REFERENCES coupons(tenant_id, id) ON DELETE SET NULL (coupon_id)`, `order_items(tenant_id, product_id) REFERENCES products(tenant_id, id) ON DELETE SET NULL (product_id)`, `order_items(tenant_id, product_id, variant_id) REFERENCES product_variants(tenant_id, product_id, id) ON DELETE SET NULL (variant_id)`, and `order_items_tenant_variant_id_fk` `order_items(tenant_id, variant_id) REFERENCES product_variants(tenant_id, id) ON DELETE SET NULL (variant_id)` (ensuring `variant_id` is nullified even after `order_items_tenant_product_fk` nullifies `product_id` during parent product deletion).
 
 ### 5. Cart Lifecycle, Quote DTOs, Atomic Checkout & Locale Cookie
 
@@ -241,7 +241,7 @@ All money columns use PostgreSQL `integer` (`number` in JS) with `>= 0` `CHECK` 
 * **Proposed Changes**:
   * Remove `apps/web/src/app/hg-internal/sites/[tenantId]/page.tsx` and create `[localePref]/layout.tsx` (wrapping `<StorefrontShell>` in `<Suspense fallback={<StorefrontShellFallback />}>` for Next.js 16.5 dynamic `params`, rendering themed wrapper `lang={effectiveLocale}`, `--hg-accent`/`--hg-accent-fg`, header with `EN`/`বাংলা` switcher and fixed-size cart badge, footer, `{children}`, and sibling `<Suspense fallback={null}><StorefrontHeaderGuard /></Suspense>`).
   * Create `[localePref]/_components/storefront-chrome.tsx` (`StorefrontHeader` with integrated `EN`/`বাংলা` switcher and `StorefrontFooter`), `storefront-header-guard.tsx`, `catalog-grid.tsx`, `product-buy-box.tsx`, `product-stock-island.tsx`, `cart-view.tsx`, and `checkout-form.tsx`.
-  * Create `[localePref]/page.tsx` (`/`), `catalog/page.tsx` (`/catalog`), `products/[slug]/page.tsx` (`/products/[slug]` with fixed-height `<Suspense>` `<ProductStockIsland>`), `cart/page.tsx` (`/cart`), `checkout/page.tsx` (`/checkout`), and `orders/[orderNumber]/page.tsx` (`/orders/[orderNumber]` with `generateMetadata` `robots: { index: false, follow: false }` and `referrer: "no-referrer"`).
+  * Create `[localePref]/page.tsx` (`/`), `catalog/page.tsx` (`/catalog`), `products/[slug]/page.tsx` (`/products/[slug]` with fixed-height `<Suspense>` `<ProductStockIsland>`), `cart/page.tsx` (`/cart`), `checkout/page.tsx` (`/checkout`, using `window.location.assign` on order confirmation), and non-streaming `orders/[orderNumber]/route.ts` (`/orders/[orderNumber]`, returning true HTTP `404` on invalid/missing token and `noindex, nofollow` + `no-referrer` headers/meta).
 
 #### 7. `.env.example`, `package.json`, `playwright.config.ts`, `eslint.config.mjs`, `vitest.config.ts`, `tsconfig.test.json`, `.github/workflows/ci.yml`, & `tests/` Suites (Modify / Create)
 * **Type / Scope**: Env Contract, Lint/Test Tooling, CI Pipeline & Full Test Suites

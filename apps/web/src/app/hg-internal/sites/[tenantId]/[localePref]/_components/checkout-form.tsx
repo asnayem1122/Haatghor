@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DELIVERY_ZONES,
@@ -37,7 +36,6 @@ export function CheckoutForm({
   locale: StoreLocale;
   headingClass: string;
 }) {
-  const router = useRouter();
   const copy = STOREFRONT_COPY[locale];
   const { items, clearCart } = useTenantCart(tenantId);
 
@@ -213,9 +211,11 @@ export function CheckoutForm({
       if (data.order?.orderNumber && data.receiptToken) {
         idempotencyRef.current = null;
         clearCart();
-        router.push(
-          `/orders/${data.order.orderNumber}?token=${encodeURIComponent(data.receiptToken)}`,
+        const receiptUrl = new URL(
+          `/orders/${encodeURIComponent(data.order.orderNumber)}?token=${encodeURIComponent(data.receiptToken)}`,
+          window.location.origin,
         );
+        window.location.assign(receiptUrl.href);
       }
     } catch {
       setErrorMsg(copy.errors.genericCheckoutError);

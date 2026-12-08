@@ -123,46 +123,42 @@ export async function listActiveStorefrontCatalog(
 ): Promise<StorefrontCatalogSummary> {
   const validTenantId = uuidSchema.parse(tenantId);
 
-  const [categoryRows, productRows] = await Promise.all([
-    tx
-      .select({
-        id: categories.id,
-        slug: categories.slug,
-        nameEn: categories.nameEn,
-        nameBn: categories.nameBn,
-        sortOrder: categories.sortOrder,
-      })
-      .from(categories)
-      .where(eq(categories.tenantId, validTenantId))
-      .orderBy(asc(categories.sortOrder), asc(categories.nameEn)),
-    tx
-      .select({
-        id: products.id,
-        categoryId: products.categoryId,
-        categorySlug: categories.slug,
-        categoryNameEn: categories.nameEn,
-        categoryNameBn: categories.nameBn,
-        slug: products.slug,
-        titleEn: products.titleEn,
-        titleBn: products.titleBn,
-        updatedAt: products.updatedAt,
-      })
-      .from(products)
-      .innerJoin(
-        categories,
-        and(
-          eq(categories.tenantId, products.tenantId),
-          eq(categories.id, products.categoryId),
-        ),
-      )
-      .where(
-        and(
-          eq(products.tenantId, validTenantId),
-          eq(products.status, "active"),
-        ),
-      )
-      .orderBy(asc(categories.sortOrder), asc(products.titleEn)),
-  ]);
+  const categoryRows = await tx
+    .select({
+      id: categories.id,
+      slug: categories.slug,
+      nameEn: categories.nameEn,
+      nameBn: categories.nameBn,
+      sortOrder: categories.sortOrder,
+    })
+    .from(categories)
+    .where(eq(categories.tenantId, validTenantId))
+    .orderBy(asc(categories.sortOrder), asc(categories.nameEn));
+
+  const productRows = await tx
+    .select({
+      id: products.id,
+      categoryId: products.categoryId,
+      categorySlug: categories.slug,
+      categoryNameEn: categories.nameEn,
+      categoryNameBn: categories.nameBn,
+      slug: products.slug,
+      titleEn: products.titleEn,
+      titleBn: products.titleBn,
+      updatedAt: products.updatedAt,
+    })
+    .from(products)
+    .innerJoin(
+      categories,
+      and(
+        eq(categories.tenantId, products.tenantId),
+        eq(categories.id, products.categoryId),
+      ),
+    )
+    .where(
+      and(eq(products.tenantId, validTenantId), eq(products.status, "active")),
+    )
+    .orderBy(asc(categories.sortOrder), asc(products.titleEn));
 
   if (productRows.length === 0) {
     return {
@@ -173,48 +169,48 @@ export async function listActiveStorefrontCatalog(
 
   const productIds = productRows.map((p) => p.id);
 
-  const [variantRows, mediaRows, bundleRows] = await Promise.all([
-    tx
-      .select({
-        productId: productVariants.productId,
-        pricePaisa: productVariants.pricePaisa,
-        compareAtPaisa: productVariants.compareAtPaisa,
-        optionsJson: productVariants.optionsJson,
-      })
-      .from(productVariants)
-      .where(
-        and(
-          eq(productVariants.tenantId, validTenantId),
-          inArray(productVariants.productId, productIds),
-        ),
-      )
-      .orderBy(asc(productVariants.pricePaisa), asc(productVariants.createdAt)),
-    tx
-      .select({
-        productId: productMedia.productId,
-        storageKey: productMedia.storageKey,
-        altText: productMedia.altText,
-      })
-      .from(productMedia)
-      .where(
-        and(
-          eq(productMedia.tenantId, validTenantId),
-          inArray(productMedia.productId, productIds),
-        ),
-      )
-      .orderBy(asc(productMedia.sortOrder), asc(productMedia.createdAt)),
-    tx
-      .select({
-        productId: volumeBundles.productId,
-      })
-      .from(volumeBundles)
-      .where(
-        and(
-          eq(volumeBundles.tenantId, validTenantId),
-          inArray(volumeBundles.productId, productIds),
-        ),
+  const variantRows = await tx
+    .select({
+      productId: productVariants.productId,
+      pricePaisa: productVariants.pricePaisa,
+      compareAtPaisa: productVariants.compareAtPaisa,
+      optionsJson: productVariants.optionsJson,
+    })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.tenantId, validTenantId),
+        inArray(productVariants.productId, productIds),
       ),
-  ]);
+    )
+    .orderBy(asc(productVariants.pricePaisa), asc(productVariants.createdAt));
+
+  const mediaRows = await tx
+    .select({
+      productId: productMedia.productId,
+      storageKey: productMedia.storageKey,
+      altText: productMedia.altText,
+    })
+    .from(productMedia)
+    .where(
+      and(
+        eq(productMedia.tenantId, validTenantId),
+        inArray(productMedia.productId, productIds),
+      ),
+    )
+    .orderBy(asc(productMedia.sortOrder), asc(productMedia.createdAt));
+
+  const bundleRows = await tx
+    .select({
+      productId: volumeBundles.productId,
+    })
+    .from(volumeBundles)
+    .where(
+      and(
+        eq(volumeBundles.tenantId, validTenantId),
+        inArray(volumeBundles.productId, productIds),
+      ),
+    );
 
   const variantAggMap = new Map<
     string,
@@ -478,56 +474,56 @@ export async function getActiveStorefrontProductBySlug(
     return null;
   }
 
-  const [variantRows, mediaRows, bundleRows] = await Promise.all([
-    tx
-      .select({
-        id: productVariants.id,
-        sku: productVariants.sku,
-        title: productVariants.title,
-        optionsJson: productVariants.optionsJson,
-        pricePaisa: productVariants.pricePaisa,
-        compareAtPaisa: productVariants.compareAtPaisa,
-      })
-      .from(productVariants)
-      .where(
-        and(
-          eq(productVariants.tenantId, validTenantId),
-          eq(productVariants.productId, product.id),
-        ),
-      )
-      .orderBy(asc(productVariants.createdAt)),
-    tx
-      .select({
-        id: productMedia.id,
-        variantId: productMedia.variantId,
-        storageKey: productMedia.storageKey,
-        altText: productMedia.altText,
-        sortOrder: productMedia.sortOrder,
-      })
-      .from(productMedia)
-      .where(
-        and(
-          eq(productMedia.tenantId, validTenantId),
-          eq(productMedia.productId, product.id),
-        ),
-      )
-      .orderBy(asc(productMedia.sortOrder), asc(productMedia.createdAt)),
-    tx
-      .select({
-        id: volumeBundles.id,
-        minQty: volumeBundles.minQty,
-        discountType: volumeBundles.discountType,
-        discountValue: volumeBundles.discountValue,
-      })
-      .from(volumeBundles)
-      .where(
-        and(
-          eq(volumeBundles.tenantId, validTenantId),
-          eq(volumeBundles.productId, product.id),
-        ),
-      )
-      .orderBy(asc(volumeBundles.minQty)),
-  ]);
+  const variantRows = await tx
+    .select({
+      id: productVariants.id,
+      sku: productVariants.sku,
+      title: productVariants.title,
+      optionsJson: productVariants.optionsJson,
+      pricePaisa: productVariants.pricePaisa,
+      compareAtPaisa: productVariants.compareAtPaisa,
+    })
+    .from(productVariants)
+    .where(
+      and(
+        eq(productVariants.tenantId, validTenantId),
+        eq(productVariants.productId, product.id),
+      ),
+    )
+    .orderBy(asc(productVariants.createdAt));
+
+  const mediaRows = await tx
+    .select({
+      id: productMedia.id,
+      variantId: productMedia.variantId,
+      storageKey: productMedia.storageKey,
+      altText: productMedia.altText,
+      sortOrder: productMedia.sortOrder,
+    })
+    .from(productMedia)
+    .where(
+      and(
+        eq(productMedia.tenantId, validTenantId),
+        eq(productMedia.productId, product.id),
+      ),
+    )
+    .orderBy(asc(productMedia.sortOrder), asc(productMedia.createdAt));
+
+  const bundleRows = await tx
+    .select({
+      id: volumeBundles.id,
+      minQty: volumeBundles.minQty,
+      discountType: volumeBundles.discountType,
+      discountValue: volumeBundles.discountValue,
+    })
+    .from(volumeBundles)
+    .where(
+      and(
+        eq(volumeBundles.tenantId, validTenantId),
+        eq(volumeBundles.productId, product.id),
+      ),
+    )
+    .orderBy(asc(volumeBundles.minQty));
 
   return {
     product,

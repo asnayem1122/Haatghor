@@ -108,7 +108,7 @@ jobs:
           exit 1
 
       - name: Initialize MinIO bucket, public-read policy, and CORS
-        run: pnpm --filter @haatghor/storage exec node ../../infra/minio/init-bucket.mjs
+        run: pnpm --filter @haatghor/storage storage:init-bucket
 
       - name: Verify idempotent demo seeder (run twice back-to-back)
         run: |

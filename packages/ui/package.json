@@ -9,6 +9,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@haatghor/shared": "workspace:*"
+  },
   "peerDependencies": {
     "react": "^19.0.0"
   },

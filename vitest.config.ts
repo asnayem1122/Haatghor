@@ -22,5 +22,6 @@ export default defineConfig({
       "apps/**/*.test.ts",
       "tests/**/*.test.ts",
     ],
+    exclude: ["**/node_modules/**", "tests/e2e/**"],
   },
 });

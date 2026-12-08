@@ -12,6 +12,7 @@
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "db:bootstrap": "pnpm --filter @haatghor/db db:bootstrap",
     "db:seed:demo": "pnpm --filter @haatghor/db db:seed:demo"
   },
@@ -21,6 +22,7 @@
     "@haatghor/shared": "workspace:*",
     "@haatghor/storage": "workspace:*",
     "@next/eslint-plugin-next": "latest",
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.10.0",
     "@types/pg": "8.23.1",
     "drizzle-orm": "0.45.4",

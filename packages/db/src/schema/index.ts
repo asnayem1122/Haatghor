@@ -55,3 +55,9 @@ export {
   type VolumeBundle,
 } from "./volume-bundles";
 export { coupons, type Coupon, type NewCoupon } from "./coupons";
+export { orders, type NewOrder, type Order } from "./orders";
+export {
+  orderItems,
+  type NewOrderItem,
+  type OrderItem,
+} from "./order-items";

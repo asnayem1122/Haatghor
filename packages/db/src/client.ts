@@ -57,7 +57,10 @@ export function getDefaultDbPool(): Pool {
         "DATABASE_URL is required to initialize the default haatghor_app pool.",
       );
     }
-    globalForDb.__haatghorAppPool = createDbPool(connectionString, { max: 10 });
+    globalForDb.__haatghorAppPool = createDbPool(connectionString, {
+      max: 10,
+      connectionTimeoutMillis: 2000,
+    });
   }
   return globalForDb.__haatghorAppPool;
 }

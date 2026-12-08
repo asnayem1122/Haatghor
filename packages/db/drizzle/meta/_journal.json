@@ -29,6 +29,20 @@
       "when": 1796661166909,
       "tag": "0003_merchant_guild_rls_search_rpcs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796703987688,
+      "tag": "0004_haatghor_aura_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796703992806,
+      "tag": "0005_orders_rls_force_and_fks",
+      "breakpoints": true
     }
   ]
 }

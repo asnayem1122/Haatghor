@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./magic-bytes": "./src/magic-bytes.ts"
+    "./magic-bytes": "./src/magic-bytes.ts",
+    "./public-url": "./src/public-url.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

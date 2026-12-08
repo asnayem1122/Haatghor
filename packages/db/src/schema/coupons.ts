@@ -40,6 +40,7 @@ export const coupons = pgTable(
   },
   (t) => [
     unique("coupons_tenant_id_code_unique").on(t.tenantId, t.code),
+    unique("coupons_tenant_id_id_unique").on(t.tenantId, t.id),
     check(
       "coupons_code_format_check",
       sql`${t.code} = upper(btrim(${t.code})) AND length(${t.code}) BETWEEN 2 AND 32`,

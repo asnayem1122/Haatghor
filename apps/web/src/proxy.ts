@@ -278,12 +278,28 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return notFoundResponse();
   }
 
-  return internalRewrite(request, `/hg-internal/sites/${tenant.tenantId}`, {
-    headers: {
-      "Cache-Control": "private, no-cache",
+  const rawLocaleCookie = request.cookies.get("hg_locale")?.value;
+  const localePref =
+    rawLocaleCookie === "en" || rawLocaleCookie === "bn"
+      ? rawLocaleCookie
+      : "default";
+
+  const isOrderReceiptRoute =
+    pathname === "/orders" || pathname.startsWith("/orders/");
+
+  return internalRewrite(
+    request,
+    `/hg-internal/sites/${tenant.tenantId}/${localePref}`,
+    {
+      headers: {
+        "Cache-Control": isOrderReceiptRoute
+          ? "no-store, private"
+          : "private, no-cache",
+        ...(isOrderReceiptRoute ? { "Referrer-Policy": "no-referrer" } : {}),
+      },
+      request: { headers: sanitizedHeaders },
     },
-    request: { headers: sanitizedHeaders },
-  });
+  );
 }
 
 export const config = {

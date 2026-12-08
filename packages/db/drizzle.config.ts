@@ -51,6 +51,8 @@ export default defineConfig({
     "./src/schema/product-media.ts",
     "./src/schema/volume-bundles.ts",
     "./src/schema/coupons.ts",
+    "./src/schema/orders.ts",
+    "./src/schema/order-items.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",

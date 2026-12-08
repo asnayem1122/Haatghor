@@ -13,6 +13,7 @@ import {
   MAX_MEDIA_UPLOAD_BYTES,
   type AllowedImageMimeType,
 } from "./magic-bytes";
+import { getPublicMediaUrl } from "./public-url";
 
 export interface PresignedUploadRequest {
   key: string;
@@ -163,8 +164,11 @@ export class S3StorageAdapter implements StorageAdapter {
   }
 
   getPublicUrl(key: string): string {
-    const cleanKey = key.replace(/^\/+/, "");
-    return `${this.publicBaseUrl}/${cleanKey}`;
+    const resolved = getPublicMediaUrl(key, this.publicBaseUrl);
+    if (!resolved) {
+      throw new Error("Cannot resolve public URL for an empty storage key.");
+    }
+    return resolved;
   }
 }
 

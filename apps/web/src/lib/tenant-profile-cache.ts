@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { getTenantProfileByTenantId, withTenant } from "@haatghor/db";
+import { getPublicMediaUrl } from "@haatghor/storage";
 
 export interface CachedTenantProfile {
   id: string;
@@ -9,6 +10,7 @@ export interface CachedTenantProfile {
   themePreset: string;
   accentHex: string;
   logoKey: string | null;
+  logoUrl: string | null;
   defaultLocale: string;
   updatedAt: string;
 }
@@ -40,6 +42,7 @@ export async function getTenantProfileCached(
     themePreset: profile.themePreset,
     accentHex: profile.accentHex,
     logoKey: profile.logoKey,
+    logoUrl: getPublicMediaUrl(profile.logoKey),
     defaultLocale: profile.defaultLocale,
     updatedAt: profile.updatedAt.toISOString(),
   };

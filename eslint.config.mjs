@@ -171,7 +171,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["tests/**/*.ts", "vitest.config.ts"],
+    files: ["tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -180,6 +180,15 @@ export default tseslint.config(
         projectService: false,
         project: ["./tsconfig.test.json"],
         tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
+    files: ["tests/e2e/**/*.ts"],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.browser,
       },
     },
   },

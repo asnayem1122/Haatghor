@@ -286,13 +286,38 @@ export async function searchProducts(
   tx: DbTx,
   tenantId: string,
   query: string,
-  options?: { status?: ProductStatus; limit?: number },
+  options?: { status?: ProductStatus; categorySlug?: string; limit?: number },
 ): Promise<Product[]> {
   const validTenantId = uuidSchema.parse(tenantId);
-  const trimmedQuery = query.trim();
+  const trimmedQuery = query.trim().slice(0, 100);
+  const normalizedCategorySlug = options?.categorySlug?.trim().toLowerCase();
   const limit = Math.min(Math.max(options?.limit ?? 24, 1), 100);
 
   if (trimmedQuery.length < 2) {
+    const conditions = [eq(products.tenantId, validTenantId)];
+    if (options?.status) {
+      conditions.push(eq(products.status, options.status));
+    }
+
+    if (normalizedCategorySlug) {
+      const rows = await tx
+        .select({ product: products })
+        .from(products)
+        .innerJoin(
+          categories,
+          and(
+            eq(categories.tenantId, products.tenantId),
+            eq(categories.id, products.categoryId),
+          ),
+        )
+        .where(
+          and(...conditions, eq(categories.slug, normalizedCategorySlug)),
+        )
+        .orderBy(desc(products.updatedAt))
+        .limit(limit);
+      return rows.map((row) => row.product);
+    }
+
     return listProducts(tx, validTenantId, {
       ...(options?.status !== undefined ? { status: options.status } : {}),
       limit,
@@ -307,28 +332,49 @@ export async function searchProducts(
     ? eq(products.status, options.status)
     : sql`true`;
 
+  const searchPredicate = sql`(
+    ${trimmedQuery} <% "products"."search_text"
+    OR "products"."search_vector" @@ websearch_to_tsquery('simple', ${trimmedQuery})
+  )`;
+
+  const orderByRank = desc(
+    sql`(
+      ts_rank("products"."search_vector", websearch_to_tsquery('simple', ${trimmedQuery})) +
+      word_similarity(${trimmedQuery}, "products"."search_text")
+    )`,
+  );
+
+  if (normalizedCategorySlug) {
+    const rows = await tx
+      .select({ product: products })
+      .from(products)
+      .innerJoin(
+        categories,
+        and(
+          eq(categories.tenantId, products.tenantId),
+          eq(categories.id, products.categoryId),
+        ),
+      )
+      .where(
+        and(
+          eq(products.tenantId, validTenantId),
+          statusCondition,
+          eq(categories.slug, normalizedCategorySlug),
+          searchPredicate,
+        ),
+      )
+      .orderBy(orderByRank, desc(products.updatedAt))
+      .limit(limit);
+    return rows.map((row) => row.product);
+  }
+
   return tx
     .select()
     .from(products)
     .where(
-      and(
-        eq(products.tenantId, validTenantId),
-        statusCondition,
-        sql`(
-          ${trimmedQuery} <% "products"."search_text"
-          OR "products"."search_vector" @@ websearch_to_tsquery('simple', ${trimmedQuery})
-        )`,
-      ),
+      and(eq(products.tenantId, validTenantId), statusCondition, searchPredicate),
     )
-    .orderBy(
-      desc(
-        sql`(
-          ts_rank("products"."search_vector", websearch_to_tsquery('simple', ${trimmedQuery})) +
-          word_similarity(${trimmedQuery}, "products"."search_text")
-        )`,
-      ),
-      desc(products.updatedAt),
-    )
+    .orderBy(orderByRank, desc(products.updatedAt))
     .limit(limit);
 }
 

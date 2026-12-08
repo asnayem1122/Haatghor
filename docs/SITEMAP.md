@@ -8,5 +8,5 @@
 - **Gate 1:** [01-multi-tenant-rls.md](./designs/01-multi-tenant-rls.md) — Multi-Tenant Routing (`proxy.ts`), PostgreSQL 18 Dual-Role RLS (`tenants`, `domains`, `tenant_profiles`), & Next.js 16.5 `'use cache'` Isolation *(2026-12-07, @asnayem1122)*
 - **Gate 2:** [02-merchant-guild.md](./designs/02-merchant-guild.md) — Merchant Control Plane (`app.<ROOT_DOMAIN>`), Better Auth + Org RBAC, Catalog, Search & S3/MinIO Media Pipeline *(2026-12-07, @asnayem1122)*
 - **Gate 3:** [03-haatghor-aura.md](./designs/03-haatghor-aura.md) — Bilingual Storefront (`EN`/`বাংলা`), Swatch PDP, Tenant-Isolated Cart & Concurrency-Safe Guest COD Checkout *(2026-12-08, @asnayem1122)*
-- **Gate 4:** Payments (COD, Manual MFS, BYOG) & Courier Adapters *(upcoming)*
-- **Gate 5:** Observability, Performance Budget & Production Hardening *(upcoming)*
+- **Gate 4:** [04-payments-fulfillment-couriers.md](./designs/04-payments-fulfillment-couriers.md) — Manual MFS (`bKash`/`Nagad`/`Rocket`), Merchant Fulfillment Dashboard, `@media print` BD Invoice, AES-256-GCM Vault & Steadfast Courier Dispatch *(2026-12-08, @asnayem1122)*
+- **Gate 5:** BYOG Gateways, Outbox/BullMQ Workers, Observability, Performance Budget & Production Hardening *(upcoming)*

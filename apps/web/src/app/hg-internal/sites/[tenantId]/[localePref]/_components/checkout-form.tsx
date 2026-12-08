@@ -5,11 +5,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DELIVERY_ZONES,
   formatBdtFromPaisa,
+  pickLocalizedText,
   STOREFRONT_COPY,
   type DeliveryZone,
+  type MfsProvider,
+  type PaymentMethod,
   type StoreLocale,
 } from "@haatghor/shared";
 import { useTenantCart } from "@/lib/cart-store";
+import type { CachedStorefrontPaymentConfig } from "@/lib/storefront-cache";
 
 interface QuoteSummaryDto {
   canCheckout: boolean;
@@ -31,10 +35,12 @@ export function CheckoutForm({
   tenantId,
   locale,
   headingClass,
+  paymentConfigs = [],
 }: {
   tenantId: string;
   locale: StoreLocale;
   headingClass: string;
+  paymentConfigs?: CachedStorefrontPaymentConfig[];
 }) {
   const copy = STOREFRONT_COPY[locale];
   const { items, clearCart } = useTenantCart(tenantId);
@@ -46,38 +52,60 @@ export function CheckoutForm({
   const [deliveryAddress, setDeliveryAddress] = useState<string>("");
   const [customerNote, setCustomerNote] = useState<string>("");
   const [couponCode, setCouponCode] = useState<string>("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [mfsProvider, setMfsProvider] = useState<MfsProvider>(
+    paymentConfigs[0]?.provider ?? "bkash",
+  );
+  const [mfsSenderPhone, setMfsSenderPhone] = useState<string>("");
+  const [mfsTrxId, setMfsTrxId] = useState<string>("");
 
   const [quote, setQuote] = useState<QuoteSummaryDto | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const prefsHydratedRef = useRef<boolean>(false);
 
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem(
         `hg_checkout_prefs:v1:${tenantId}`,
       );
-      if (!raw) {
-        return;
-      }
-      const parsed = JSON.parse(raw) as {
-        deliveryZone?: DeliveryZone;
-        couponCode?: string | null;
-      };
-      if (
-        parsed.deliveryZone &&
-        (DELIVERY_ZONES as readonly string[]).includes(parsed.deliveryZone)
-      ) {
-        setDeliveryZone(parsed.deliveryZone);
-      }
-      if (typeof parsed.couponCode === "string") {
-        setCouponCode(parsed.couponCode);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          deliveryZone?: DeliveryZone;
+          couponCode?: string | null;
+        };
+        if (
+          parsed.deliveryZone &&
+          (DELIVERY_ZONES as readonly string[]).includes(parsed.deliveryZone)
+        ) {
+          setDeliveryZone(parsed.deliveryZone);
+        }
+        if (typeof parsed.couponCode === "string") {
+          setCouponCode(parsed.couponCode);
+        }
       }
     } catch {
       // Ignore storage failures.
+    } finally {
+      prefsHydratedRef.current = true;
     }
   }, [tenantId]);
 
   const normalizedCoupon = couponCode.trim().toUpperCase() || null;
+
+  useEffect(() => {
+    if (!prefsHydratedRef.current || items.length === 0) {
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(
+        `hg_checkout_prefs:v1:${tenantId}`,
+        JSON.stringify({ deliveryZone, couponCode: normalizedCoupon }),
+      );
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [tenantId, items.length, deliveryZone, normalizedCoupon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +137,20 @@ export function CheckoutForm({
     };
   }, [items, deliveryZone, normalizedCoupon]);
 
+  const isZeroTotal = quote !== null && quote.totalPaisa === 0;
+  const hasMfsOptions = paymentConfigs.length > 0;
+  const canUseManualMfs = hasMfsOptions && !isZeroTotal;
+  const selectedMfsConfig =
+    paymentConfigs.find((cfg) => cfg.provider === mfsProvider) ??
+    paymentConfigs[0] ??
+    null;
+
+  useEffect(() => {
+    if (isZeroTotal && paymentMethod === "manual_mfs") {
+      setPaymentMethod("cod");
+    }
+  }, [isZeroTotal, paymentMethod]);
+
   const payloadSignature = useMemo(
     () =>
       JSON.stringify({
@@ -119,6 +161,14 @@ export function CheckoutForm({
         customerPhone: customerPhone.trim(),
         deliveryAddress: deliveryAddress.trim(),
         customerNote: customerNote.trim(),
+        paymentMethod,
+        ...(paymentMethod === "manual_mfs"
+          ? {
+              mfsProvider: selectedMfsConfig?.provider ?? mfsProvider,
+              mfsSenderPhone: mfsSenderPhone.trim(),
+              mfsTrxId: mfsTrxId.trim().toUpperCase(),
+            }
+          : {}),
       }),
     [
       items,
@@ -128,6 +178,11 @@ export function CheckoutForm({
       customerPhone,
       deliveryAddress,
       customerNote,
+      paymentMethod,
+      selectedMfsConfig,
+      mfsProvider,
+      mfsSenderPhone,
+      mfsTrxId,
     ],
   );
 
@@ -161,19 +216,39 @@ export function CheckoutForm({
 
     try {
       const idempotencyKey = getOrMintIdempotencyKey();
-      const response = await fetch("/api/storefront/checkout/cod", {
+      const useMfs = paymentMethod === "manual_mfs" && canUseManualMfs;
+      const endpoint = useMfs
+        ? "/api/storefront/checkout/mfs"
+        : "/api/storefront/checkout/cod";
+      const payload = useMfs
+        ? {
+            lines: items,
+            deliveryZone,
+            couponCode: normalizedCoupon,
+            idempotencyKey,
+            customerName,
+            customerPhone,
+            deliveryAddress,
+            customerNote,
+            mfsProvider: selectedMfsConfig?.provider ?? mfsProvider,
+            mfsSenderPhone,
+            mfsTrxId,
+          }
+        : {
+            lines: items,
+            deliveryZone,
+            couponCode: normalizedCoupon,
+            idempotencyKey,
+            customerName,
+            customerPhone,
+            deliveryAddress,
+            customerNote,
+          };
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lines: items,
-          deliveryZone,
-          couponCode: normalizedCoupon,
-          idempotencyKey,
-          customerName,
-          customerPhone,
-          deliveryAddress,
-          customerNote,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await response.json()) as {
@@ -202,6 +277,14 @@ export function CheckoutForm({
           setErrorMsg(copy.errors.deliveryZoneUnavailable);
         } else if (data.code === "IDEMPOTENCY_CONFLICT") {
           setErrorMsg(copy.errors.idempotencyConflict);
+        } else if (data.code === "DUPLICATE_MFS_TRX_ID") {
+          setErrorMsg(copy.errors.duplicateMfsTrxId);
+        } else if (data.code === "PENDING_MFS_LIMIT") {
+          setErrorMsg(copy.errors.pendingMfsLimit);
+        } else if (data.code === "PAYMENT_METHOD_UNAVAILABLE") {
+          setErrorMsg(copy.errors.paymentMethodUnavailable);
+        } else if (data.code === "ZERO_TOTAL_MFS_FORBIDDEN") {
+          setErrorMsg(copy.errors.zeroTotalMfsForbidden);
         } else {
           setErrorMsg(data.error ?? copy.errors.genericCheckoutError);
         }
@@ -210,7 +293,13 @@ export function CheckoutForm({
 
       if (data.order?.orderNumber && data.receiptToken) {
         idempotencyRef.current = null;
+        prefsHydratedRef.current = false;
         clearCart();
+        try {
+          window.sessionStorage.removeItem(`hg_checkout_prefs:v1:${tenantId}`);
+        } catch {
+          // Ignore storage cleanup failures.
+        }
         const receiptUrl = new URL(
           `/orders/${encodeURIComponent(data.order.orderNumber)}?token=${encodeURIComponent(data.receiptToken)}`,
           window.location.origin,
@@ -448,7 +537,7 @@ export function CheckoutForm({
           </h2>
 
           <div
-            className="border p-3 text-xs font-medium"
+            className="space-y-3 border p-3 text-xs font-medium"
             style={{
               backgroundColor: "var(--hg-surface)",
               borderColor: "var(--hg-border)",
@@ -458,9 +547,184 @@ export function CheckoutForm({
             <p className="font-semibold" style={{ color: "var(--hg-ink)" }}>
               {copy.checkout.paymentMethodLabel}
             </p>
-            <p style={{ color: "var(--hg-ink-muted)" }}>
-              {copy.checkout.paymentMethodCod}
-            </p>
+
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="cod"
+                data-testid="checkout-payment-cod"
+                checked={paymentMethod === "cod"}
+                onChange={() => {
+                  setPaymentMethod("cod");
+                }}
+              />
+              <span style={{ color: "var(--hg-ink)" }}>
+                {copy.checkout.paymentMethodCod}
+              </span>
+            </label>
+
+            {hasMfsOptions ? (
+              <div className="space-y-2">
+                <label
+                  className={`flex items-start gap-2 ${
+                    canUseManualMfs ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="manual_mfs"
+                    data-testid="checkout-payment-mfs"
+                    disabled={!canUseManualMfs}
+                    checked={paymentMethod === "manual_mfs"}
+                    onChange={() => {
+                      if (canUseManualMfs) {
+                        setPaymentMethod("manual_mfs");
+                      }
+                    }}
+                  />
+                  <span style={{ color: "var(--hg-ink)" }}>
+                    {copy.checkout.paymentMethodMfs}
+                  </span>
+                </label>
+
+                {isZeroTotal ? (
+                  <p
+                    data-testid="checkout-mfs-zero-disabled"
+                    className="text-[11px] font-medium"
+                    style={{ color: "var(--hg-ink-muted)" }}
+                  >
+                    {copy.checkout.mfsZeroTotalDisabled}
+                  </p>
+                ) : null}
+
+                {paymentMethod === "manual_mfs" && canUseManualMfs && selectedMfsConfig ? (
+                  <div
+                    data-testid="checkout-mfs-panel"
+                    className="space-y-3 border-t pt-3"
+                    style={{ borderColor: "var(--hg-border)" }}
+                  >
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="checkout-mfs-provider"
+                        className="block text-xs font-semibold"
+                        style={{ color: "var(--hg-ink)" }}
+                      >
+                        {copy.checkout.mfsProviderLabel}
+                      </label>
+                      <select
+                        id="checkout-mfs-provider"
+                        data-testid="checkout-mfs-provider"
+                        value={selectedMfsConfig.provider}
+                        onChange={(event) => {
+                          setMfsProvider(event.target.value as MfsProvider);
+                        }}
+                        className="w-full border px-2.5 py-2 text-xs uppercase"
+                        style={{
+                          borderColor: "var(--hg-border)",
+                          borderRadius: "var(--hg-radius)",
+                          backgroundColor: "var(--hg-surface)",
+                        }}
+                      >
+                        {paymentConfigs.map((cfg) => (
+                          <option key={cfg.provider} value={cfg.provider}>
+                            {cfg.provider.toUpperCase()} ({cfg.accountType})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div
+                      data-testid="checkout-mfs-instructions"
+                      className="space-y-1 border p-2.5 text-xs"
+                      style={{
+                        backgroundColor: "var(--hg-surface-muted)",
+                        borderColor: "var(--hg-border)",
+                        borderRadius: "var(--hg-radius)",
+                      }}
+                    >
+                      <p style={{ color: "var(--hg-ink-muted)" }}>
+                        {copy.checkout.mfsReceiverLabel}:{" "}
+                        <strong
+                          data-testid="checkout-mfs-receiver-number"
+                          className="font-mono"
+                          style={{ color: "var(--hg-ink)" }}
+                        >
+                          {selectedMfsConfig.accountNumber}
+                        </strong>{" "}
+                        ({selectedMfsConfig.accountType})
+                      </p>
+                      <p style={{ color: "var(--hg-ink)" }}>
+                        {pickLocalizedText(
+                          locale,
+                          selectedMfsConfig.instructionsEn,
+                          selectedMfsConfig.instructionsBn,
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="checkout-mfs-sender-phone"
+                        className="block text-xs font-semibold"
+                        style={{ color: "var(--hg-ink)" }}
+                      >
+                        {copy.checkout.mfsSenderPhoneLabel}
+                      </label>
+                      <input
+                        id="checkout-mfs-sender-phone"
+                        data-testid="checkout-mfs-sender-phone"
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        placeholder="01711123456"
+                        value={mfsSenderPhone}
+                        onChange={(event) => {
+                          setMfsSenderPhone(event.target.value);
+                        }}
+                        className="w-full border px-2.5 py-2 text-xs"
+                        style={{
+                          borderColor: "var(--hg-border)",
+                          borderRadius: "var(--hg-radius)",
+                        }}
+                      />
+                      <p className="text-[11px]" style={{ color: "var(--hg-ink-muted)" }}>
+                        {copy.checkout.mfsSenderPhoneHint}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="checkout-mfs-trx-id"
+                        className="block text-xs font-semibold"
+                        style={{ color: "var(--hg-ink)" }}
+                      >
+                        {copy.checkout.mfsTrxIdLabel}
+                      </label>
+                      <input
+                        id="checkout-mfs-trx-id"
+                        data-testid="checkout-mfs-trx-id"
+                        type="text"
+                        required
+                        minLength={6}
+                        maxLength={32}
+                        placeholder={copy.checkout.mfsTrxIdPlaceholder}
+                        value={mfsTrxId}
+                        onChange={(event) => {
+                          setMfsTrxId(event.target.value);
+                        }}
+                        className="w-full border px-2.5 py-2 font-mono text-xs uppercase"
+                        style={{
+                          borderColor: "var(--hg-border)",
+                          borderRadius: "var(--hg-radius)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {quote ? (
@@ -532,7 +796,11 @@ export function CheckoutForm({
               borderRadius: "var(--hg-button-radius)",
             }}
           >
-            {submitting ? copy.checkout.placingOrder : copy.checkout.placeOrder}
+            {submitting
+              ? copy.checkout.placingOrder
+              : paymentMethod === "manual_mfs" && canUseManualMfs
+                ? copy.checkout.placeMfsOrder
+                : copy.checkout.placeOrder}
           </button>
         </aside>
       </form>

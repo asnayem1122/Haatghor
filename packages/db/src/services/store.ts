@@ -72,6 +72,8 @@ export async function getTenantProfileByTenantId(
       accentHex: tenantProfiles.accentHex,
       logoKey: tenantProfiles.logoKey,
       defaultLocale: tenantProfiles.defaultLocale,
+      supportPhone: tenantProfiles.supportPhone,
+      storeAddress: tenantProfiles.storeAddress,
       updatedAt: tenantProfiles.updatedAt,
     })
     .from(tenantProfiles)
@@ -88,6 +90,8 @@ export interface CreateTenantProfileInput {
   accentHex: string;
   defaultLocale: StoreLocale;
   logoKey?: string | null;
+  supportPhone?: string | null;
+  storeAddress?: string;
 }
 
 export async function createInitialTenantProfile(
@@ -106,6 +110,8 @@ export async function createInitialTenantProfile(
       accentHex: input.accentHex,
       logoKey: input.logoKey ?? null,
       defaultLocale: input.defaultLocale,
+      supportPhone: input.supportPhone ?? null,
+      storeAddress: input.storeAddress ?? "",
     })
     .returning();
 
@@ -122,6 +128,8 @@ export interface UpdateTenantProfileInput {
   accentHex?: string | undefined;
   logoKey?: string | null | undefined;
   defaultLocale?: StoreLocale | undefined;
+  supportPhone?: string | null | undefined;
+  storeAddress?: string | undefined;
 }
 
 export async function updateTenantProfile(
@@ -149,6 +157,12 @@ export async function updateTenantProfile(
       ...(input.logoKey !== undefined ? { logoKey: input.logoKey } : {}),
       ...(input.defaultLocale !== undefined
         ? { defaultLocale: input.defaultLocale }
+        : {}),
+      ...(input.supportPhone !== undefined
+        ? { supportPhone: input.supportPhone }
+        : {}),
+      ...(input.storeAddress !== undefined
+        ? { storeAddress: input.storeAddress }
         : {}),
       updatedAt: new Date(),
     })

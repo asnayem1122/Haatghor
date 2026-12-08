@@ -529,6 +529,53 @@ async function seedShop(
   return tenantId;
 }
 
+async function seedDemoPaymentConfigs(
+  pool: Pool,
+  tenantId: string,
+  slug: string,
+): Promise<void> {
+  const accountSuffix = slug === "kalam" ? "01711000101" : "01711000202";
+  const configs = [
+    {
+      provider: "bkash",
+      accountNumber: accountSuffix,
+      accountType: "personal",
+      instructionsEn: "Send Money via bKash app and submit your TrxID.",
+      instructionsBn: "বিকাশ অ্যাপ থেকে সেন্ড মানি করে TrxID জমা দিন।",
+    },
+    {
+      provider: "nagad",
+      accountNumber: accountSuffix,
+      accountType: "personal",
+      instructionsEn: "Send Money via Nagad and submit your TrxID.",
+      instructionsBn: "নগদ থেকে সেন্ড মানি করে TrxID জমা দিন।",
+    },
+  ];
+
+  for (const cfg of configs) {
+    await pool.query(
+      `INSERT INTO public.tenant_payment_configs
+         (tenant_id, provider, account_number, account_type, instructions_en, instructions_bn, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, true)
+       ON CONFLICT (tenant_id, provider) DO UPDATE
+         SET account_number = EXCLUDED.account_number,
+             account_type = EXCLUDED.account_type,
+             instructions_en = EXCLUDED.instructions_en,
+             instructions_bn = EXCLUDED.instructions_bn,
+             is_active = true,
+             updated_at = now()`,
+      [
+        tenantId,
+        cfg.provider,
+        cfg.accountNumber,
+        cfg.accountType,
+        cfg.instructionsEn,
+        cfg.instructionsBn,
+      ],
+    );
+  }
+}
+
 async function evictValkeyHostCache(slugs: readonly string[]): Promise<void> {
   const valkeyUrl = process.env.VALKEY_URL;
   if (!valkeyUrl) {
@@ -584,6 +631,7 @@ async function main(): Promise<void> {
     const demoPasswordHash = await hashPassword("HaatghorDemo#2026");
     for (const shop of DEMO_SHOPS) {
       const tenantId = await seedShop(pool, shop, demoPasswordHash);
+      await seedDemoPaymentConfigs(pool, tenantId, shop.slug);
       process.stdout.write(
         `Seeded demo shop "${shop.slug}" (tenantId=${tenantId}, owner=${shop.ownerEmail})\n`,
       );

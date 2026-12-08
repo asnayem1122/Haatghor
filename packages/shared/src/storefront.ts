@@ -221,15 +221,41 @@ export interface StorefrontCopyDictionary {
     customerNote: string;
     paymentMethodLabel: string;
     paymentMethodCod: string;
+    paymentMethodMfs: string;
+    mfsProviderLabel: string;
+    mfsReceiverLabel: string;
+    mfsSenderPhoneLabel: string;
+    mfsSenderPhoneHint: string;
+    mfsTrxIdLabel: string;
+    mfsTrxIdPlaceholder: string;
+    mfsZeroTotalDisabled: string;
     placeOrder: string;
+    placeMfsOrder: string;
     placingOrder: string;
     orderSummary: string;
   };
   receipt: {
     title: string;
+    titlePendingReview: string;
+    titleCancelled: string;
+    titleDelivered: string;
     orderNumber: string;
     statusPending: string;
+    statusConfirmed: string;
+    statusPacked: string;
+    statusShipped: string;
+    statusDelivered: string;
+    statusReturned: string;
+    statusCancelled: string;
     paymentUnpaidCod: string;
+    paymentPendingVerification: string;
+    paymentPaidMfs: string;
+    paymentPaidCod: string;
+    paymentRejected: string;
+    mfsSummaryLabel: string;
+    trackingCodeLabel: string;
+    shipmentStatusLabel: string;
+    saveLinkNotice: string;
     deliveryDetails: string;
     itemsTitle: string;
     qtyLabel: string;
@@ -243,6 +269,10 @@ export interface StorefrontCopyDictionary {
     insufficientStock: string;
     productUnavailable: string;
     idempotencyConflict: string;
+    duplicateMfsTrxId: string;
+    pendingMfsLimit: string;
+    paymentMethodUnavailable: string;
+    zeroTotalMfsForbidden: string;
     genericCheckoutError: string;
   };
 }
@@ -316,23 +346,51 @@ export const STOREFRONT_COPY = {
         "Please adjust or remove unavailable items before checking out.",
     },
     checkout: {
-      title: "Guest Cash on Delivery Checkout",
+      title: "Guest Checkout",
       customerName: "Full Name",
-      customerPhone: "Mobile Number (01XXXXXXXXX)",
+      customerPhone: "Delivery Contact Number (01XXXXXXXXX)",
       deliveryZone: "Delivery Zone",
       deliveryAddress: "Full Delivery Address",
       customerNote: "Delivery Note (Optional)",
       paymentMethodLabel: "Payment Method",
       paymentMethodCod: "Cash on Delivery (Pay when delivered)",
+      paymentMethodMfs: "Manual MFS Transfer (bKash / Nagad / Rocket)",
+      mfsProviderLabel: "Select MFS Wallet",
+      mfsReceiverLabel: "Send Money To",
+      mfsSenderPhoneLabel: "MFS Sender Number (01XXXXXXXXX)",
+      mfsSenderPhoneHint: "Number used to send the payment (yours or agent).",
+      mfsTrxIdLabel: "Transaction ID (TrxID)",
+      mfsTrxIdPlaceholder: "e.g. 9A7BC1234D",
+      mfsZeroTotalDisabled:
+        "Manual MFS is disabled for ৳0 orders. Confirm with Cash on Delivery.",
       placeOrder: "Confirm COD Order",
+      placeMfsOrder: "Submit MFS Payment & Order",
       placingOrder: "Confirming order...",
       orderSummary: "Order Summary",
     },
     receipt: {
       title: "Order Confirmed",
+      titlePendingReview: "Order Received — Payment Under Review",
+      titleCancelled: "Order Cancelled",
+      titleDelivered: "Order Delivered",
       orderNumber: "Order Number",
       statusPending: "Pending Confirmation",
+      statusConfirmed: "Confirmed",
+      statusPacked: "Packed for Dispatch",
+      statusShipped: "Shipped",
+      statusDelivered: "Delivered",
+      statusReturned: "Returned",
+      statusCancelled: "Cancelled",
       paymentUnpaidCod: "Cash on Delivery (Unpaid)",
+      paymentPendingVerification: "Manual MFS (Pending Verification)",
+      paymentPaidMfs: "Manual MFS (Verified & Paid)",
+      paymentPaidCod: "Cash on Delivery (Paid)",
+      paymentRejected: "Manual MFS (Payment Rejected)",
+      mfsSummaryLabel: "MFS Reference",
+      trackingCodeLabel: "Courier Tracking Code",
+      shipmentStatusLabel: "Courier Status",
+      saveLinkNotice:
+        "Bookmark or save this receipt link to check payment verification and delivery tracking.",
       deliveryDetails: "Delivery Details",
       itemsTitle: "Order Items",
       qtyLabel: "Qty",
@@ -352,6 +410,14 @@ export const STOREFRONT_COPY = {
       productUnavailable: "One or more selected products are unavailable.",
       idempotencyConflict:
         "Order inputs changed for an existing checkout attempt. Please try again.",
+      duplicateMfsTrxId:
+        "This Transaction ID has already been submitted for another active order.",
+      pendingMfsLimit:
+        "You already have 3 MFS orders awaiting verification. Please wait for merchant verification before placing another.",
+      paymentMethodUnavailable:
+        "Selected MFS payment method is currently unavailable for this store.",
+      zeroTotalMfsForbidden:
+        "Manual MFS cannot be used for ৳0 orders. Please confirm with Cash on Delivery.",
       genericCheckoutError: "Could not complete checkout. Please try again.",
     },
   },
@@ -423,23 +489,51 @@ export const STOREFRONT_COPY = {
         "চেকআউট করার আগে অপ্রাপ্য পণ্যগুলো পরিবর্তন বা বাদ দিন।",
     },
     checkout: {
-      title: "ক্যাশ অন ডেলিভারি চেকআউট",
+      title: "গেস্ট চেকআউট",
       customerName: "পূর্ণ নাম",
-      customerPhone: "মোবাইল নম্বর (01XXXXXXXXX)",
+      customerPhone: "ডেলিভারি মোবাইল নম্বর (01XXXXXXXXX)",
       deliveryZone: "ডেলিভারি এলাকা",
       deliveryAddress: "সম্পূর্ণ ডেলিভারি ঠিকানা",
       customerNote: "ডেলিভারি নোট (ঐচ্ছিক)",
       paymentMethodLabel: "পেমেন্ট পদ্ধতি",
       paymentMethodCod: "ক্যাশ অন ডেলিভারি (পণ্য হাতে পেয়ে পরিশোধ)",
+      paymentMethodMfs: "ম্যানুয়াল এমএফএস (বিকাশ / নগদ / রকেট)",
+      mfsProviderLabel: "এমএফএস ওয়ালেট বাছাই করুন",
+      mfsReceiverLabel: "টাকা পাঠানোর নম্বর",
+      mfsSenderPhoneLabel: "প্রেরকের মোবাইল নম্বর (01XXXXXXXXX)",
+      mfsSenderPhoneHint: "যে নম্বর থেকে টাকা পাঠানো হয়েছে (নিজের বা এজেন্ট)।",
+      mfsTrxIdLabel: "ট্রানজেকশন আইডি (TrxID)",
+      mfsTrxIdPlaceholder: "যেমন: 9A7BC1234D",
+      mfsZeroTotalDisabled:
+        "৳০ অর্ডারে ম্যানুয়াল এমএফএস প্রযোজ্য নয়। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
       placeOrder: "অর্ডার নিশ্চিত করুন",
+      placeMfsOrder: "এমএফএস পেমেন্ট ও অর্ডার জমা দিন",
       placingOrder: "অর্ডার প্রক্রিয়াধীন...",
       orderSummary: "অর্ডার সারসংক্ষেপ",
     },
     receipt: {
       title: "অর্ডার নিশ্চিত হয়েছে",
+      titlePendingReview: "অর্ডার গৃহীত হয়েছে — পেমেন্ট যাচাই চলছে",
+      titleCancelled: "অর্ডার বাতিল হয়েছে",
+      titleDelivered: "অর্ডার ডেলিভারি সম্পন্ন হয়েছে",
       orderNumber: "অর্ডার নম্বর",
       statusPending: "নিশ্চিতকরণের অপেক্ষায়",
+      statusConfirmed: "নিশ্চিত হয়েছে",
+      statusPacked: "প্যাকেজিং সম্পন্ন",
+      statusShipped: "পাঠানো হয়েছে",
+      statusDelivered: "ডেলিভারি সম্পন্ন",
+      statusReturned: "রিটার্ন হয়েছে",
+      statusCancelled: "বাতিল হয়েছে",
       paymentUnpaidCod: "ক্যাশ অন ডেলিভারি (অপরিশোধিত)",
+      paymentPendingVerification: "ম্যানুয়াল এমএফএস (যাচাইয়ের অপেক্ষায়)",
+      paymentPaidMfs: "ম্যানুয়াল এমএফএস (যাচাইকৃত ও পরিশোধিত)",
+      paymentPaidCod: "ক্যাশ অন ডেলিভারি (পরিশোধিত)",
+      paymentRejected: "ম্যানুয়াল এমএফএস (পেমেন্ট বাতিল)",
+      mfsSummaryLabel: "এমএফএস তথ্য",
+      trackingCodeLabel: "কুরিয়ার ট্র্যাকিং কোড",
+      shipmentStatusLabel: "কুরিয়ার অবস্থা",
+      saveLinkNotice:
+        "পেমেন্ট যাচাই এবং ডেলিভারি ট্র্যাকিং দেখতে এই রসিদের লিংকটি সংরক্ষণ করুন।",
       deliveryDetails: "ডেলিভারির তথ্য",
       itemsTitle: "অর্ডারকৃত পণ্য",
       qtyLabel: "পরিমাণ",
@@ -459,6 +553,14 @@ export const STOREFRONT_COPY = {
       productUnavailable: "নির্বাচিত এক বা একাধিক পণ্য বর্তমানে পাওয়া যাচ্ছে না।",
       idempotencyConflict:
         "একই চেকআউট সেশনে তথ্য পরিবর্তিত হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
+      duplicateMfsTrxId:
+        "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি সক্রিয় অর্ডারে ব্যবহৃত হয়েছে।",
+      pendingMfsLimit:
+        "আপনার ৩টি এমএফএস অর্ডার যাচাইয়ের অপেক্ষায় রয়েছে। নতুন অর্ডার করার আগে যাচাই সম্পন্ন হওয়া পর্যন্ত অপেক্ষা করুন।",
+      paymentMethodUnavailable:
+        "নির্বাচিত এমএফএস পেমেন্ট পদ্ধতিটি বর্তমানে এই দোকানে চালু নেই।",
+      zeroTotalMfsForbidden:
+        "৳০ অর্ডারে ম্যানুয়াল এমএফএস ব্যবহার করা যাবে না। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
       genericCheckoutError: "অর্ডার সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।",
     },
   },

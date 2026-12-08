@@ -219,6 +219,13 @@ export function removeTenantCartItem(
 
 export function clearTenantCart(tenantId: string): void {
   writeCartPayload(tenantId, { version: 1, items: [] });
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(`hg_checkout_prefs:v1:${tenantId}`);
+    } catch {
+      // Ignore storage cleanup failures in restricted modes.
+    }
+  }
 }
 
 export function useTenantCart(tenantId: string) {

@@ -26,6 +26,8 @@ export const tenantProfiles = pgTable(
     accentHex: text("accent_hex").notNull().default("#0F172A"),
     logoKey: text("logo_key"),
     defaultLocale: text("default_locale").notNull().default("en"),
+    supportPhone: text("support_phone"),
+    storeAddress: text("store_address").notNull().default(""),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -47,6 +49,10 @@ export const tenantProfiles = pgTable(
     check(
       "tenant_profiles_default_locale_check",
       sql`${t.defaultLocale} IN ('en', 'bn')`,
+    ),
+    check(
+      "tenant_profiles_support_phone_check",
+      sql`${t.supportPhone} IS NULL OR ${t.supportPhone} ~ '^01[3-9][0-9]{8}$'`,
     ),
     ...createTenantRlsPolicies("tenant_profiles", t.tenantId),
   ],

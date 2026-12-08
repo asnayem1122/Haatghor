@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { STOREFRONT_THEME_TOKENS } from "@haatghor/ui";
+import { getStorefrontPaymentConfigsCached } from "@/lib/storefront-cache";
 import { requireActiveStorefrontContext } from "@/lib/storefront-context";
 import { CheckoutForm } from "../_components/checkout-form";
 
@@ -10,6 +11,7 @@ async function CheckoutPageContent({
 }) {
   const { tenantId, localePref } = await params;
   const ctx = await requireActiveStorefrontContext(tenantId, localePref);
+  const paymentConfigs = await getStorefrontPaymentConfigsCached(ctx.tenantId);
   const tokens = STOREFRONT_THEME_TOKENS[ctx.themePreset];
 
   return (
@@ -17,6 +19,7 @@ async function CheckoutPageContent({
       tenantId={ctx.tenantId}
       locale={ctx.effectiveLocale}
       headingClass={tokens.headingClass}
+      paymentConfigs={paymentConfigs}
     />
   );
 }

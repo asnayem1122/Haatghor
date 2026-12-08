@@ -3,10 +3,16 @@ import {
   getActiveStorefrontProductBySlug,
   listActiveStorefrontCatalog,
   listDeliveryRules,
+  listPublicTenantPaymentConfigs,
   withTenant,
   type VariantOptionsJson,
 } from "@haatghor/db";
-import type { DeliveryZone, DiscountType } from "@haatghor/shared";
+import type {
+  DeliveryZone,
+  DiscountType,
+  MfsAccountType,
+  MfsProvider,
+} from "@haatghor/shared";
 import { getPublicMediaUrl } from "@haatghor/storage";
 
 export interface CachedStorefrontCategory {
@@ -83,6 +89,14 @@ export interface CachedStorefrontDeliveryRule {
   feePaisa: number;
   freeShippingThresholdPaisa: number | null;
   updatedAt: string;
+}
+
+export interface CachedStorefrontPaymentConfig {
+  provider: MfsProvider;
+  accountNumber: string;
+  accountType: MfsAccountType;
+  instructionsEn: string;
+  instructionsBn: string;
 }
 
 export async function getStorefrontCatalogCached(
@@ -167,4 +181,20 @@ export async function getStorefrontDeliveryRulesCached(
     freeShippingThresholdPaisa: rule.freeShippingThresholdPaisa,
     updatedAt: rule.updatedAt.toISOString(),
   }));
+}
+
+/**
+ * Cached public Manual MFS payout instructions for storefront `/checkout`.
+ * Scoped explicitly to `tenantId` with tag `tenant:<id>:payment`.
+ */
+export async function getStorefrontPaymentConfigsCached(
+  tenantId: string,
+): Promise<CachedStorefrontPaymentConfig[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`tenant:${tenantId}:payment`);
+
+  return withTenant(tenantId, (tx) =>
+    listPublicTenantPaymentConfigs(tx, tenantId),
+  );
 }

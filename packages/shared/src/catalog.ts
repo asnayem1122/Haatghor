@@ -62,12 +62,35 @@ export const provisionStoreSchema = z.object({
   defaultLocale: z.enum(STORE_LOCALES).default("en"),
 });
 
+export const BD_MOBILE_REGEX = /^01[3-9][0-9]{8}$/;
+
+function normalizeOptionalBdMobile(raw: string): string {
+  const compact = raw.replace(/[\s\-()]+/g, "");
+  return compact.replace(/^\+?88(?=01)/, "");
+}
+
+const optionalSupportPhoneSchema = z
+  .union([z.string(), z.null()])
+  .transform((val) => {
+    if (val === null) {
+      return null;
+    }
+    const normalized = normalizeOptionalBdMobile(val);
+    return normalized.length > 0 ? normalized : null;
+  })
+  .refine((val) => val === null || BD_MOBILE_REGEX.test(val), {
+    message:
+      "Support phone must be a valid 11-digit Bangladesh mobile number (e.g. 01711123456).",
+  });
+
 export const updateStoreProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(80).optional(),
   tagline: z.string().trim().max(160).optional(),
   themePreset: z.enum(THEME_PRESETS).optional(),
   accentHex: accentHexSchema.optional(),
   defaultLocale: z.enum(STORE_LOCALES).optional(),
+  supportPhone: optionalSupportPhoneSchema.optional(),
+  storeAddress: z.string().trim().max(300).optional(),
 });
 
 export const deliveryRuleInputSchema = z.object({

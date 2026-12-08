@@ -66,6 +66,8 @@ jobs:
       TRUST_PROXY_HEADERS: "false"
       INTERNAL_REVALIDATE_SECRET: ci-test-revalidate-secret-0123456789
       RECEIPT_TOKEN_SECRET: ci-test-receipt-token-secret-0123456789
+      COURIER_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      STEADFAST_API_BASE_URL: http://127.0.0.1:4010/api/v1
 
     steps:
       - name: Checkout repository

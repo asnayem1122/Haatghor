@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError } from "zod";
+import { AppError, StorefrontAppError } from "@haatghor/shared";
 import { MerchantAuthError } from "./merchant-session";
 
 export function noStoreJson(data: unknown, status = 200): NextResponse {
@@ -44,6 +45,24 @@ export function handleDashboardError(error: unknown): NextResponse {
     return noStoreJson(
       { error: error.message, code: error.code },
       error.status,
+    );
+  }
+  if (error instanceof StorefrontAppError) {
+    return noStoreJson(
+      {
+        error: error.message,
+        code: error.code,
+        ...(error.minOrderPaisa !== undefined
+          ? { minOrderPaisa: error.minOrderPaisa }
+          : {}),
+      },
+      error.statusCode,
+    );
+  }
+  if (error instanceof AppError) {
+    return noStoreJson(
+      { error: error.message, code: error.code },
+      error.statusCode,
     );
   }
   if (error instanceof InvalidJsonError) {

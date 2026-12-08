@@ -62,34 +62,50 @@ export function CheckoutForm({
   const [quote, setQuote] = useState<QuoteSummaryDto | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const prefsHydratedRef = useRef<boolean>(false);
 
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem(
         `hg_checkout_prefs:v1:${tenantId}`,
       );
-      if (!raw) {
-        return;
-      }
-      const parsed = JSON.parse(raw) as {
-        deliveryZone?: DeliveryZone;
-        couponCode?: string | null;
-      };
-      if (
-        parsed.deliveryZone &&
-        (DELIVERY_ZONES as readonly string[]).includes(parsed.deliveryZone)
-      ) {
-        setDeliveryZone(parsed.deliveryZone);
-      }
-      if (typeof parsed.couponCode === "string") {
-        setCouponCode(parsed.couponCode);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          deliveryZone?: DeliveryZone;
+          couponCode?: string | null;
+        };
+        if (
+          parsed.deliveryZone &&
+          (DELIVERY_ZONES as readonly string[]).includes(parsed.deliveryZone)
+        ) {
+          setDeliveryZone(parsed.deliveryZone);
+        }
+        if (typeof parsed.couponCode === "string") {
+          setCouponCode(parsed.couponCode);
+        }
       }
     } catch {
       // Ignore storage failures.
+    } finally {
+      prefsHydratedRef.current = true;
     }
   }, [tenantId]);
 
   const normalizedCoupon = couponCode.trim().toUpperCase() || null;
+
+  useEffect(() => {
+    if (!prefsHydratedRef.current || items.length === 0) {
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(
+        `hg_checkout_prefs:v1:${tenantId}`,
+        JSON.stringify({ deliveryZone, couponCode: normalizedCoupon }),
+      );
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [tenantId, items.length, deliveryZone, normalizedCoupon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -277,7 +293,13 @@ export function CheckoutForm({
 
       if (data.order?.orderNumber && data.receiptToken) {
         idempotencyRef.current = null;
+        prefsHydratedRef.current = false;
         clearCart();
+        try {
+          window.sessionStorage.removeItem(`hg_checkout_prefs:v1:${tenantId}`);
+        } catch {
+          // Ignore storage cleanup failures.
+        }
         const receiptUrl = new URL(
           `/orders/${encodeURIComponent(data.order.orderNumber)}?token=${encodeURIComponent(data.receiptToken)}`,
           window.location.origin,

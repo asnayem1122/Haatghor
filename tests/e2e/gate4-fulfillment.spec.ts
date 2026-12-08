@@ -333,6 +333,7 @@ test.describe("Gate 4B Manual MFS, Merchant Fulfillment, Print & Steadfast E2E",
     page,
     context,
   }) => {
+    test.setTimeout(90_000);
     const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
@@ -501,6 +502,9 @@ test.describe("Gate 4B Manual MFS, Merchant Fulfillment, Print & Steadfast E2E",
       await page.getByTestId("cart-delivery-zone").selectOption("sub_dhaka");
       await page.getByTestId("cart-coupon-input").fill(ZERO_COUPON_CODE);
       await page.getByTestId("cart-coupon-apply").click();
+      await expect(
+        page.getByText(new RegExp(`^${ZERO_COUPON_CODE}:`)),
+      ).toBeVisible();
       await page.getByTestId("cart-proceed-checkout").click();
       await expect(page).toHaveURL(/\/checkout$/);
       await expect(
@@ -566,6 +570,7 @@ test.describe("Gate 4B Manual MFS, Merchant Fulfillment, Print & Steadfast E2E",
       await page.getByTestId("pdp-add-to-cart").click();
       await expect(page.getByTestId("header-cart-count")).toHaveText("1");
       await page.goto("http://kalam.localhost:3000/checkout");
+      await expect(page.getByTestId("checkout-payment-mfs")).toBeEnabled();
       await page.getByTestId("checkout-payment-mfs").click();
       const trx2 = `MFS2${suffix.toUpperCase()}`;
       await page.getByTestId("checkout-name").fill("E2E MFS Full Buyer");

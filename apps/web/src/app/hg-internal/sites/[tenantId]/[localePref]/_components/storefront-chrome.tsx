@@ -2,8 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { STOREFRONT_COPY, type StoreLocale } from "@haatghor/shared";
 import { useTenantCart } from "@/lib/cart-store";
 
@@ -34,14 +33,12 @@ export function StorefrontHeader({
   logoUrl: string | null;
   locale: StoreLocale;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
   const [switchingTo, setSwitchingTo] = useState<StoreLocale | null>(null);
   const { totalCount } = useTenantCart(tenantId);
   const copy = STOREFRONT_COPY[locale];
 
   async function handleLocaleSwitch(nextLocale: StoreLocale): Promise<void> {
-    if (nextLocale === locale || isPending) {
+    if (nextLocale === locale || switchingTo !== null) {
       return;
     }
     setSwitchingTo(nextLocale);
@@ -52,11 +49,11 @@ export function StorefrontHeader({
         body: JSON.stringify({ locale: nextLocale }),
       });
       if (response.ok) {
-        startTransition(() => {
-          router.refresh();
-        });
+        window.location.reload();
+        return;
       }
-    } finally {
+      setSwitchingTo(null);
+    } catch {
       setSwitchingTo(null);
     }
   }
@@ -123,7 +120,7 @@ export function StorefrontHeader({
               onClick={() => {
                 void handleLocaleSwitch("en");
               }}
-              disabled={isPending || switchingTo !== null}
+              disabled={switchingTo !== null}
               aria-pressed={locale === "en"}
               className="px-2.5 py-1.5 transition-colors"
               style={
@@ -145,7 +142,7 @@ export function StorefrontHeader({
               onClick={() => {
                 void handleLocaleSwitch("bn");
               }}
-              disabled={isPending || switchingTo !== null}
+              disabled={switchingTo !== null}
               aria-pressed={locale === "bn"}
               className="px-2.5 py-1.5 transition-colors"
               style={

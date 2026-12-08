@@ -351,11 +351,19 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
       'a[href="/products/handloom-cotton-panjabi"]',
     );
     await expect(panjabiCard).toBeVisible();
-    await page.getByRole("button", { name: "বাংলা" }).click();
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "বাংলা" }).click(),
+    ]);
+    await expect(page.locator("[data-theme-preset][lang='bn']")).toBeVisible();
     await expect(panjabiCard).toContainText("৳১,৮৫০");
 
     // Switch back to EN for predictable catalog assertions, then verify typo search (EN & BN)
-    await page.getByRole("button", { name: "EN" }).click();
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "EN" }).click(),
+    ]);
+    await expect(page.locator("[data-theme-preset][lang='en']")).toBeVisible();
     await expect(panjabiCard).toContainText("৳1,850");
 
     await page.goto("http://kalam.localhost:3000/catalog?q=panjbi");

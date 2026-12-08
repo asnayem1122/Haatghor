@@ -217,6 +217,42 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
     }
     expect(res.status).toBe(expected);
   }
+
+  async function signUpEmailWithRateLimitRetry(
+    name: string,
+    email: string,
+    password: string,
+    label: string,
+  ): Promise<HttpResult> {
+    const payload = { name, email, password };
+    let res = await httpRequest(
+      serverPort,
+      appHost,
+      "POST",
+      "/api/auth/sign-up/email",
+      { json: payload },
+    );
+    if (res.status === 429) {
+      const retryHeader = res.headers["retry-after"];
+      const retrySeconds = Number(
+        Array.isArray(retryHeader) ? retryHeader[0] : retryHeader,
+      );
+      const waitSeconds =
+        Number.isFinite(retrySeconds) && retrySeconds > 0
+          ? Math.min(retrySeconds, 15)
+          : 11;
+      await new Promise<void>((r) => setTimeout(r, waitSeconds * 1000 + 250));
+      res = await httpRequest(
+        serverPort,
+        appHost,
+        "POST",
+        "/api/auth/sign-up/email",
+        { json: payload },
+      );
+    }
+    assertStatus(res, 200, label);
+    return res;
+  }
   let migratorPool: Pool | undefined;
   let migratorDb: (DbClient & { $client: Pool }) | undefined;
 
@@ -457,18 +493,11 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
         JSON.parse(invitePacker.body) as { invitationId: string }
       ).invitationId;
 
-      const signUpMgr = await httpRequest(
-        serverPort,
-        appHost,
-        "POST",
-        "/api/auth/sign-up/email",
-        {
-          json: {
-            name: "Manager A",
-            email: managerEmail,
-            password: "Password#1234",
-          },
-        },
+      const signUpMgr = await signUpEmailWithRateLimitRetry(
+        "Manager A",
+        managerEmail,
+        "Password#1234",
+        "signUpMgr",
       );
       const mgrCookie = extractCookies(signUpMgr.headers["set-cookie"]);
       const acceptMgr = await httpRequest(
@@ -478,20 +507,13 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
         "/api/auth/organization/accept-invitation",
         { cookie: mgrCookie, json: { invitationId: managerInviteId } },
       );
-      expect(acceptMgr.status).toBe(200);
+      assertStatus(acceptMgr, 200, "acceptMgr");
 
-      const signUpPacker = await httpRequest(
-        serverPort,
-        appHost,
-        "POST",
-        "/api/auth/sign-up/email",
-        {
-          json: {
-            name: "Packer A",
-            email: packerEmail,
-            password: "Password#1234",
-          },
-        },
+      const signUpPacker = await signUpEmailWithRateLimitRetry(
+        "Packer A",
+        packerEmail,
+        "Password#1234",
+        "signUpPacker",
       );
       const packerCookie = extractCookies(signUpPacker.headers["set-cookie"]);
       const acceptPacker = await httpRequest(
@@ -501,7 +523,7 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
         "/api/auth/organization/accept-invitation",
         { cookie: packerCookie, json: { invitationId: packerInviteId } },
       );
-      expect(acceptPacker.status).toBe(200);
+      assertStatus(acceptPacker, 200, "acceptPacker");
 
       // 5. Manager RBAC: can create category & product, blocked 403 on staff & Better Auth invite
       const mgrCat = await httpRequest(
@@ -727,20 +749,14 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
       expect(deleteMedia.status).toBe(200);
 
       // 8. Seller B cross-tenant isolation (404 / 403)
-      const signUpB = await httpRequest(
-        serverPort,
-        appHost,
-        "POST",
-        "/api/auth/sign-up/email",
-        {
-          json: {
-            name: "Seller B",
-            email: sellerBEmail,
-            password: "Password#1234",
-          },
-        },
+      const signUpB = await signUpEmailWithRateLimitRetry(
+        "Seller B",
+        sellerBEmail,
+        "Password#1234",
+        "signUpB",
       );
       const sellerBCookie = extractCookies(signUpB.headers["set-cookie"]);
+      expect(sellerBCookie.length).toBeGreaterThan(0);
       const provB = await httpRequest(
         serverPort,
         appHost,
@@ -757,7 +773,11 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
           },
         },
       );
-      expect(provB.status).toBe(201);
+      assertStatus(
+        provB,
+        201,
+        `provB (signUpB=${String(signUpB.status)} body=${signUpB.body})`,
+      );
       createdTenantIds.push(
         (JSON.parse(provB.body) as { tenantId: string }).tenantId,
       );

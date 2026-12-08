@@ -36,7 +36,7 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     container_name: haatghor-minio
     restart: unless-stopped
     ports:
@@ -45,26 +45,21 @@ services:
     environment:
       MINIO_ROOT_USER: haatghor_minio
       MINIO_ROOT_PASSWORD: haatghor_minio_dev_secret
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
 
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio-client:latest
     container_name: haatghor-minio-init
     depends_on:
-      minio:
-        condition: service_healthy
+      - minio
     entrypoint: >
       /bin/sh -c "
       mc alias set local http://minio:9000 haatghor_minio haatghor_minio_dev_secret &&
       mc mb --ignore-existing local/haatghor-media &&
+      mc anonymous set download local/haatghor-media &&
       exit 0
       "
     restart: "no"

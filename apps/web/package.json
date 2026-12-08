@@ -12,7 +12,9 @@
   "dependencies": {
     "@haatghor/db": "workspace:*",
     "@haatghor/shared": "workspace:*",
+    "@haatghor/storage": "workspace:*",
     "@haatghor/ui": "workspace:*",
+    "better-auth": "1.7.29",
     "ioredis": "5.11.1",
     "next": "16.5.0",
     "react": "^19.0.0",

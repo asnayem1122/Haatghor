@@ -6,6 +6,10 @@ export interface CachedTenantProfile {
   tenantId: string;
   displayName: string;
   tagline: string;
+  themePreset: string;
+  accentHex: string;
+  logoKey: string | null;
+  defaultLocale: string;
   updatedAt: string;
 }
 
@@ -33,6 +37,10 @@ export async function getTenantProfileCached(
     tenantId: profile.tenantId,
     displayName: profile.displayName,
     tagline: profile.tagline,
+    themePreset: profile.themePreset,
+    accentHex: profile.accentHex,
+    logoKey: profile.logoKey,
+    defaultLocale: profile.defaultLocale,
     updatedAt: profile.updatedAt.toISOString(),
   };
 }

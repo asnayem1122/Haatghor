@@ -9,16 +9,21 @@
     "./tenant": "./src/tenant.ts",
     "./schema": "./src/schema/index.ts",
     "./routing": "./src/routing.ts",
-    "./service": "./src/service.ts"
+    "./service": "./src/service.ts",
+    "./auth": "./src/auth.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "db:bootstrap": "node scripts/bootstrap.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed:demo": "node --conditions=react-server scripts/seed-demo.ts"
   },
   "dependencies": {
+    "@haatghor/shared": "workspace:*",
+    "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
+    "ioredis": "5.11.1",
     "pg": "8.23.1",
     "server-only": "0.0.1",
     "zod": "3.25.76"

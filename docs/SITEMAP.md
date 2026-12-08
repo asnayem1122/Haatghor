@@ -6,7 +6,7 @@
 
 ## Design Specifications (`docs/designs/`)
 - **Gate 1:** [01-multi-tenant-rls.md](./designs/01-multi-tenant-rls.md) — Multi-Tenant Routing (`proxy.ts`), PostgreSQL 18 Dual-Role RLS (`tenants`, `domains`, `tenant_profiles`), & Next.js 16.5 `'use cache'` Isolation *(2026-12-07, @asnayem1122)*
-- **Gate 2:** Merchant Dashboard, Catalog & Media Pipeline *(upcoming)*
+- **Gate 2:** [02-merchant-guild.md](./designs/02-merchant-guild.md) — Merchant Control Plane (`app.<ROOT_DOMAIN>`), Better Auth + Org RBAC, Catalog, Search & S3/MinIO Media Pipeline *(2026-12-07, @asnayem1122)*
 - **Gate 3:** Storefront, Cart & Checkout State Machines *(upcoming)*
 - **Gate 4:** Payments (COD, Manual MFS, BYOG) & Courier Adapters *(upcoming)*
 - **Gate 5:** Observability, Performance Budget & Production Hardening *(upcoming)*

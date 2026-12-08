@@ -37,11 +37,31 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      minio:
+        image: cgr.dev/chainguard/minio:latest
+        env:
+          MINIO_ROOT_USER: haatghor_minio
+          MINIO_ROOT_PASSWORD: haatghor_minio_dev_secret
+          MINIO_API_CORS_ALLOW_ORIGIN: "*"
+        command: server /tmp/data --console-address ":9001"
+        ports:
+          - 9000:9000
+          - 9001:9001
+
     env:
       DATABASE_ADMIN_URL: postgresql://postgres:haatghor_postgres_dev@localhost:5432/postgres
       DATABASE_URL: postgresql://haatghor_app:haatghor_app_dev@localhost:5432/haatghor_test
       DATABASE_MIGRATOR_URL: postgresql://haatghor_migrator:haatghor_migrator_dev@localhost:5432/haatghor_test
       VALKEY_URL: redis://localhost:6379
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: haatghor-media
+      S3_ACCESS_KEY: haatghor_minio
+      S3_SECRET_KEY: haatghor_minio_dev_secret
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_BASE_URL: http://localhost:9000/haatghor-media
+      BETTER_AUTH_SECRET: ci-test-better-auth-secret-0123456789
+      BETTER_AUTH_URL: http://app.localhost:3000
       ROOT_DOMAIN: localhost:3000
       TRUST_PROXY_HEADERS: "false"
       INTERNAL_REVALIDATE_SECRET: ci-test-revalidate-secret-0123456789
@@ -76,8 +96,27 @@ jobs:
       - name: Run Drizzle migrations on haatghor_test
         run: pnpm --filter @haatghor/db db:migrate
 
+      - name: Wait for MinIO readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:9000/minio/health/live; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MinIO did not become ready in time" >&2
+          exit 1
+
+      - name: Initialize MinIO bucket, public-read policy, and CORS
+        run: pnpm --filter @haatghor/storage storage:init-bucket
+
+      - name: Verify idempotent demo seeder (run twice back-to-back)
+        run: |
+          pnpm db:seed:demo
+          pnpm db:seed:demo
+
       - name: Build workspaces
         run: pnpm build
 
-      - name: Run unit, RLS, and cold-start use cache tests
+      - name: Run unit, RLS, search, media, and RBAC tests
         run: pnpm test

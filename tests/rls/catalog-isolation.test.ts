@@ -328,6 +328,8 @@ describe("Gate 2 PostgreSQL 18 Catalog RLS, Composite FKs & Provisioning RPCs", 
   });
 
   it("rejects cross-tenant composite FKs and cross-product product_media.variant_id (23503)", async () => {
+    // Isolate each expected-to-fail FK insert in its own transaction so the first
+    // 23503 error does not put the transaction into 25P02 (in_failed_sql_transaction).
     await withTenant(
       tenantAId,
       async (tx) => {
@@ -343,7 +345,13 @@ describe("Gate 2 PostgreSQL 18 Catalog RLS, Composite FKs & Provisioning RPCs", 
           catFkErr = extractPgErrorCode(error);
         }
         expect(catFkErr).toBe("23503");
+      },
+      { db: appDb },
+    );
 
+    await withTenant(
+      tenantAId,
+      async (tx) => {
         // Cross-product variantId on product_media (variantA2 belongs to productA2, not productA1)
         const key = `tenants/${tenantAId}/products/${randomUUID()}.webp`;
         let mediaVariantFkErr: string | undefined;

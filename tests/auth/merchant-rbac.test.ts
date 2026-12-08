@@ -201,8 +201,22 @@ function asciiBytes(str: string): number[] {
 
 describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", () => {
   let serverProc: ChildProcess | undefined;
+  let serverLogs = "";
   let serverPort = 0;
   let appHost = "";
+
+  function assertStatus(
+    res: { status: number; body: string },
+    expected: number,
+    label: string,
+  ): void {
+    if (res.status !== expected) {
+      throw new Error(
+        `${label} expected HTTP ${String(expected)} but got ${String(res.status)}\nBody: ${res.body}\nServer logs:\n${serverLogs.slice(-4000)}`,
+      );
+    }
+    expect(res.status).toBe(expected);
+  }
   let migratorPool: Pool | undefined;
   let migratorDb: (DbClient & { $client: Pool }) | undefined;
 
@@ -228,7 +242,7 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
     const webDir = resolve(process.cwd(), "apps/web");
     const nextBin = resolve(webDir, "node_modules/next/dist/bin/next");
 
-    let serverLogs = "";
+    serverLogs = "";
     const child = spawn(
       process.execPath,
       [nextBin, "start", "-H", "127.0.0.1", "-p", String(serverPort)],
@@ -237,7 +251,7 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
         env: {
           ...process.env,
           NODE_ENV: "production",
-          HOSTNAME: "127.0.0.1",
+          HOSTNAME: "localhost",
           PORT: String(serverPort),
           DATABASE_URL: toTestDatabaseUrl(
             process.env.DATABASE_URL ??
@@ -324,7 +338,7 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
           },
         },
       );
-      expect(signUpOwner.status).toBe(200);
+      assertStatus(signUpOwner, 200, "signUpOwner");
       const rawSetCookie = signUpOwner.headers["set-cookie"] ?? [];
       const joinedSetCookie = Array.isArray(rawSetCookie)
         ? rawSetCookie.join("\n")

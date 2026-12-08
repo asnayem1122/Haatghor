@@ -122,11 +122,15 @@ function createAuthInstance() {
         },
         allowUserToCreateOrganization: () =>
           serverOrgProvisioningStorage.getStore() !== undefined,
-        additionalFields: {
-          tenantId: {
-            type: "string",
-            required: true,
-            input: false,
+        schema: {
+          organization: {
+            additionalFields: {
+              tenantId: {
+                type: "string",
+                required: true,
+                input: false,
+              },
+            },
           },
         },
         sendInvitationEmail: async (data) => {

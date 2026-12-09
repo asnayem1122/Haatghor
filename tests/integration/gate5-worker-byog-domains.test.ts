@@ -605,6 +605,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
     }
     expect(reapedStatus).toBe("cancelled");
 
+    const expectedTotalBdt = (inflightPlaced.order.totalPaisa / 100).toFixed(2);
     const lateValId = `VAL-REAP-LATE-${suffix}`;
     await sendHttpRequest({
       port: sslStubPort,
@@ -614,7 +615,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       body: JSON.stringify({
         valId: lateValId,
         tranId: inflightPlaced.order.orderNumber,
-        totalAmount: "1260.00",
+        totalAmount: expectedTotalBdt,
         storeId,
         storePasswd,
       }),
@@ -623,7 +624,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       {
         tran_id: inflightPlaced.order.orderNumber,
         val_id: lateValId,
-        amount: "1260.00",
+        amount: expectedTotalBdt,
         currency: "BDT",
         status: "VALID",
       },
@@ -766,7 +767,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       body: JSON.stringify({
         valId,
         tranId: checkoutJson.orderNumber,
-        totalAmount: "1260.00",
+        totalAmount: expectedTotalBdt,
         storeId,
         storePasswd,
       }),
@@ -783,7 +784,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       {
         tran_id: checkoutJson.orderNumber,
         val_id: valId,
-        amount: "1260.00",
+        amount: expectedTotalBdt,
         currency: "BDT",
         status: "VALID",
       },

@@ -27,12 +27,16 @@ export {
   deleteVariant,
   deleteVolumeBundle,
   getProductById,
+  getProductMediaForOptimization,
   listCategories,
   listCoupons,
   listMediaByProduct,
   listProducts,
   listVariantsByProduct,
   listVolumeBundlesByProduct,
+  markProductMediaFailed,
+  markProductMediaOptimizedCas,
+  markProductMediaOptimizedCas as markProductMediaOptimized,
   searchProducts,
   updateCategory,
   updateCoupon,
@@ -88,11 +92,13 @@ export {
 } from "./services/crypto-vault";
 export {
   getMerchantOrderDetail,
+  getOrderNotificationContext,
   listMerchantOrders,
   transitionMerchantOrder,
   type MerchantOrderDetail,
   type MerchantOrderListItem,
   type MerchantOrderListResult,
+  type OrderNotificationContext,
   type TransitionMerchantOrderInput,
   type TransitionMerchantOrderResult,
 } from "./services/fulfillment";
@@ -115,12 +121,17 @@ export {
 } from "./services/courier";
 export {
   claimPendingOutboxEvents,
+  claimPendingOutboxEventsByTypes,
   completeOutboxEvent,
   computeOutboxRetryDelaySeconds,
   enqueueOutboxEvent,
+  pruneOldOutboxEvents,
   rescheduleOrDeadLetterOutboxEvent,
   type ClaimedOutboxEvent,
   type EnqueueOutboxEventInput,
+  type PruneOutboxEventsOptions,
+  type PruneOutboxEventsResult,
+  type RescheduleOutboxOptions,
 } from "./services/outbox";
 export {
   applyByogCancellationOrFailure,
@@ -152,3 +163,11 @@ export {
   verifyTenantDomain,
   type DnsResolver,
 } from "./services/domains";
+export {
+  getOwnerEmailForTenant,
+  getPendingInvitationForTenant,
+  getPendingInvitationNotificationContext,
+  getTenantIdByOrganizationId,
+  type PendingInvitationNotificationContext,
+  type TenantOwnerEmailContext,
+} from "./auth";

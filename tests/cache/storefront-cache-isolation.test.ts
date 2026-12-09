@@ -19,6 +19,7 @@ import {
   deliveryRules,
   orderItems,
   orders,
+  outboxEvents,
   products,
   productVariants,
   tenantProfiles,
@@ -448,6 +449,9 @@ describe("Gate 3B Cold-Start Storefront 'use cache' Isolation & Live Stock Islan
     if (initializedPools) {
       for (const tid of [kalamId, rodelaId]) {
         if (!tid) continue;
+        await migratorDb
+          .delete(outboxEvents)
+          .where(eq(outboxEvents.tenantId, tid));
         await migratorDb.delete(orderItems).where(eq(orderItems.tenantId, tid));
         await migratorDb.delete(orders).where(eq(orders.tenantId, tid));
         await migratorDb.delete(coupons).where(eq(coupons.tenantId, tid));

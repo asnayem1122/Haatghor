@@ -2,9 +2,13 @@ import "server-only";
 
 export {
   createS3StorageAdapterFromEnv,
+  readStreamWithByteCap,
   S3StorageAdapter,
+  StorageObjectTooLargeError,
+  type GetObjectOptions,
   type HeadObjectResult,
   type PresignedUploadRequest,
+  type PutObjectRequest,
   type S3StorageConfig,
   type StorageAdapter,
 } from "./adapter";

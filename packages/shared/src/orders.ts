@@ -87,32 +87,6 @@ export const MFS_OVERDUE_THRESHOLD_MINUTES = 120;
 export const MAX_PENDING_BYOG_ORDERS_PER_PHONE = 3;
 export const BYOG_RESERVATION_TTL_MINUTES = 20;
 
-export const OUTBOX_EVENT_TYPES = [
-  "domain.host_cache.invalidate",
-  "payment.sslcommerz.reconcile",
-] as const;
-export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[number];
-
-export const OUTBOX_EVENT_STATUSES = [
-  "pending",
-  "processing",
-  "completed",
-  "dead_letter",
-] as const;
-export type OutboxEventStatus = (typeof OUTBOX_EVENT_STATUSES)[number];
-
-export interface OutboxEventPayloadMap {
-  "domain.host_cache.invalidate": {
-    hostname: string;
-    reason: "verified" | "deleted";
-  };
-  "payment.sslcommerz.reconcile": {
-    orderId: string;
-    gatewayTranId: string;
-    valId: string;
-  };
-}
-
 export function normalizeMfsTrxId(raw: string): string {
   return raw.trim().toUpperCase();
 }

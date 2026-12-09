@@ -1,0 +1,55 @@
+{
+	on_demand_tls {
+		ask http://127.0.0.1:2020/ask
+	}
+}
+
+{$ROOT_DOMAIN} {
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+www.{$ROOT_DOMAIN} {
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+app.{$ROOT_DOMAIN} {
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+api.{$ROOT_DOMAIN} {
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+:443 {
+	tls {
+		on_demand
+	}
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+http://127.0.0.1:2020 {
+	bind 127.0.0.1
+
+	handle /ask {
+		rewrite * /api/internal/tls/ask
+		reverse_proxy web:3000 {
+			header_up Host api.{$ROOT_DOMAIN}
+			header_up X-Forwarded-Host api.{$ROOT_DOMAIN}
+			header_up Authorization "Bearer {$INTERNAL_TLS_ASK_SECRET}"
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

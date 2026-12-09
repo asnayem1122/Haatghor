@@ -8,7 +8,14 @@ import { defaultStatements } from "better-auth/plugins/organization/access";
 import {
   createBetterAuthDrizzleAdapter,
   getSoleOrganizationIdForUser,
+  getTenantIdByOrganizationId,
 } from "@haatghor/db/auth";
+import { enqueueOutboxEvent } from "@haatghor/db/service";
+import { withTenant } from "@haatghor/db/tenant";
+import {
+  buildStaffInviteNotificationDedupeKey,
+  getBetterAuthBaseUrl,
+} from "@haatghor/shared";
 
 export const MERCHANT_ROLES = ["owner", "manager", "packer"] as const;
 export type MerchantRole = (typeof MERCHANT_ROLES)[number];
@@ -46,15 +53,6 @@ export function runWithServerOrgProvisioning<T>(
   return serverOrgProvisioningStorage.run({ tenantId }, fn);
 }
 
-function getBetterAuthBaseUrl(): string {
-  const configured = process.env.BETTER_AUTH_URL?.trim();
-  if (configured) {
-    return configured.replace(/\/+$/, "");
-  }
-  const rootDomain = process.env.ROOT_DOMAIN?.trim() || "localhost:3000";
-  return `http://app.${rootDomain}`;
-}
-
 function getBetterAuthSecret(): string {
   const secret = process.env.BETTER_AUTH_SECRET?.trim();
   if (!secret || secret.length < 32) {
@@ -66,7 +64,7 @@ function getBetterAuthSecret(): string {
 }
 
 function createAuthInstance() {
-  const baseURL = getBetterAuthBaseUrl();
+  const baseURL = getBetterAuthBaseUrl(process.env);
   const useSecureCookies = baseURL.startsWith("https://");
 
   return betterAuth({
@@ -149,17 +147,21 @@ function createAuthInstance() {
           },
         },
         sendInvitationEmail: async (data) => {
-          await Promise.resolve();
-          const inviteUrl = `${baseURL}/invite/${data.id}`;
-          console.warn(
-            JSON.stringify({
-              level: "info",
-              component: "better-auth",
-              event: "staff_invitation_created",
-              invitationId: data.id,
-              organizationId: data.organization.id,
-              role: data.role,
-              inviteUrl,
+          const tenantId = await getTenantIdByOrganizationId(
+            data.organization.id,
+          );
+          if (!tenantId) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Organization is not linked to a tenant.",
+            });
+          }
+          await withTenant(tenantId, (tx) =>
+            enqueueOutboxEvent(tx, tenantId, {
+              eventType: "notification.staff.invitation_created",
+              dedupeKey: buildStaffInviteNotificationDedupeKey(data.id),
+              payload: {
+                invitationId: data.id,
+              },
             }),
           );
         },

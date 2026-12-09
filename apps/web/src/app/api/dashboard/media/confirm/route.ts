@@ -1,10 +1,14 @@
 import type { NextRequest } from "next/server";
 import {
   createProductMedia,
+  enqueueOutboxEvent,
   updateTenantProfile,
 } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
-import { mediaConfirmSchema } from "@haatghor/shared";
+import {
+  buildMediaOptimizeDedupeKey,
+  mediaConfirmSchema,
+} from "@haatghor/shared";
 import {
   createS3StorageAdapterFromEnv,
   isValidTenantStorageKey,
@@ -97,15 +101,28 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const media = await withTenant(session.tenantId, (tx) =>
-        createProductMedia(tx, session.tenantId, {
+      const media = await withTenant(session.tenantId, async (tx) => {
+        const created = await createProductMedia(tx, session.tenantId, {
           productId: input.productId,
           variantId: input.variantId,
           storageKey: input.storageKey,
           altText: input.altText,
           sortOrder: input.sortOrder,
-        }),
-      );
+        });
+        if (!created) {
+          return null;
+        }
+
+        await enqueueOutboxEvent(tx, session.tenantId, {
+          eventType: "media.product.optimize",
+          dedupeKey: buildMediaOptimizeDedupeKey(created.id),
+          payload: {
+            mediaId: created.id,
+            rawStorageKey: created.storageKey,
+          },
+        });
+        return created;
+      });
 
       if (!media) {
         await storage.deleteObject(input.storageKey).catch(() => undefined);

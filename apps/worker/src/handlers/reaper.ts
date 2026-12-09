@@ -4,6 +4,8 @@ import {
 } from "@haatghor/db/service";
 import { logError, logInfo } from "../logger";
 
+import type { WorkerMetricsRegistry } from "../metrics";
+
 export const REAPER_QUEUE_NAME = "haatghor-reaper";
 export const REAPER_SCHEDULER_ID = "reap-expired-byog-reservations";
 export const REAPER_INTERVAL_MS = Math.max(
@@ -19,6 +21,7 @@ export const REAPER_BATCH_LIMIT = 50;
  */
 export async function runReservationReaperTick(
   limit: number = REAPER_BATCH_LIMIT,
+  metrics?: WorkerMetricsRegistry,
 ): Promise<{ scanned: number; expired: number; failed: number }> {
   const candidates = await findExpiredByogReservations(limit);
   let expired = 0;
@@ -42,6 +45,8 @@ export async function runReservationReaperTick(
       });
     }
   }
+
+  metrics?.recordReaperExpired(expired);
 
   if (candidates.length > 0) {
     logInfo("reaper_tick_completed", {

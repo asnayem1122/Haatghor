@@ -10,4 +10,4 @@
 - **Gate 3:** [03-haatghor-aura.md](./designs/03-haatghor-aura.md) — Bilingual Storefront (`EN`/`বাংলা`), Swatch PDP, Tenant-Isolated Cart & Concurrency-Safe Guest COD Checkout *(2026-12-08, @asnayem1122)*
 - **Gate 4:** [04-payments-fulfillment-couriers.md](./designs/04-payments-fulfillment-couriers.md) — Manual MFS (`bKash`/`Nagad`/`Rocket`), Merchant Fulfillment Dashboard, `@media print` BD Invoice, AES-256-GCM Vault & Steadfast Courier Dispatch *(2026-12-08, @asnayem1122)*
 - **Gate 5:** [05-byog-worker-domains.md](./designs/05-byog-worker-domains.md) — Transactional Outbox + BullMQ Worker (`apps/worker`), BYOG SSLCommerz Payments, Reservation Reaper & Self-Serve Custom Domains *(2026-12-08, @asnayem1122)*
-- **Gate 6:** Media WebP Transcoding, Async SMS/Email Notifications, Telemetry & Production Docker Hardening *(upcoming)*
+- **Gate 6:** [06-media-notifications-prod-hardening.md](./designs/06-media-notifications-prod-hardening.md) — Media WebP Transcoding, Async Notifications (`@haatghor/notifications`), Outbox Retention, Telemetry & Production Docker/Caddy Hardening *(2026-12-09, @asnayem1122)*

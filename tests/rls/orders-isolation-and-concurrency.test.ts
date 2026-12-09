@@ -16,6 +16,7 @@ import {
   deliveryRules,
   orderItems,
   orders,
+  outboxEvents,
   productMedia,
   products,
   productVariants,
@@ -274,6 +275,9 @@ describe("Gate 3A Orders RLS, ON DELETE SET NULL, & Concurrency-Safe Guest COD C
   afterAll(async () => {
     for (const tid of createdTenantIds) {
       if (!tid) continue;
+      await migratorDb
+        .delete(outboxEvents)
+        .where(eq(outboxEvents.tenantId, tid));
       await migratorDb.delete(orderItems).where(eq(orderItems.tenantId, tid));
       await migratorDb.delete(orders).where(eq(orders.tenantId, tid));
       await migratorDb.delete(coupons).where(eq(coupons.tenantId, tid));

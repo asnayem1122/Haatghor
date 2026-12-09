@@ -1,0 +1,8 @@
+ALTER TABLE "outbox_events" DROP CONSTRAINT "outbox_events_event_type_check";--> statement-breakpoint
+ALTER TABLE "product_media" ADD COLUMN "media_status" text DEFAULT 'raw' NOT NULL;--> statement-breakpoint
+CREATE INDEX "outbox_events_pending_outbox_poll_idx" ON "outbox_events" USING btree ("next_attempt_at","created_at") WHERE "outbox_events"."status" = 'pending' AND "outbox_events"."event_type" <> 'media.product.optimize';--> statement-breakpoint
+CREATE INDEX "outbox_events_pending_media_poll_idx" ON "outbox_events" USING btree ("next_attempt_at","created_at") WHERE "outbox_events"."status" = 'pending' AND "outbox_events"."event_type" = 'media.product.optimize';--> statement-breakpoint
+CREATE INDEX "outbox_events_completed_prune_idx" ON "outbox_events" USING btree ("processed_at") WHERE "outbox_events"."status" = 'completed' AND "outbox_events"."processed_at" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "outbox_events_dead_letter_prune_idx" ON "outbox_events" USING btree ("updated_at") WHERE "outbox_events"."status" = 'dead_letter';--> statement-breakpoint
+ALTER TABLE "product_media" ADD CONSTRAINT "product_media_media_status_check" CHECK ("product_media"."media_status" IN ('raw', 'optimized', 'failed'));--> statement-breakpoint
+ALTER TABLE "outbox_events" ADD CONSTRAINT "outbox_events_event_type_check" CHECK ("outbox_events"."event_type" IN ('domain.host_cache.invalidate', 'payment.sslcommerz.reconcile', 'media.product.optimize', 'notification.order.placed', 'notification.order.payment_verified', 'notification.order.payment_rejected', 'notification.order.shipped', 'notification.order.late_payment_flagged', 'notification.staff.invitation_created'));

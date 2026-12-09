@@ -225,6 +225,41 @@ export default tseslint.config(
     },
   },
   {
+    files: ["packages/notifications/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next/cache",
+              importNames: ["unstable_cache"],
+              message:
+                "unstable_cache is banned. Use Next.js 'use cache' with explicit tenantId and tenant:<id>:* tags.",
+            },
+            {
+              name: "@haatghor/db",
+              message:
+                "@haatghor/notifications must remain decoupled from @haatghor/db.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@haatghor/db/*"],
+              message:
+                "@haatghor/notifications must remain decoupled from @haatghor/db/*.",
+            },
+            {
+              group: ["@aws-sdk/*"],
+              message:
+                "@haatghor/notifications must not import @aws-sdk/*.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
     languageOptions: {
       globals: {

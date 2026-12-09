@@ -20,6 +20,7 @@ import {
   orderEvents,
   orderItems,
   orders,
+  outboxEvents,
   products,
   productVariants,
   shipments,
@@ -494,6 +495,9 @@ describe("Gate 4B Steadfast Split Dispatch, Proxy API Allowlist & Webhook Ingres
       await redis.quit();
     } finally {
       if (tenantId) {
+        await migratorDb
+          .delete(outboxEvents)
+          .where(eq(outboxEvents.tenantId, tenantId));
         await migratorDb
           .delete(orderEvents)
           .where(eq(orderEvents.tenantId, tenantId));

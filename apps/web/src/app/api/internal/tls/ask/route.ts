@@ -9,6 +9,11 @@ import {
   SLUG_REGEX,
 } from "@haatghor/shared";
 import { isAuthorizedBearerToken } from "@/lib/request-helpers";
+import {
+  getCachedHostResolution,
+  setCachedHostHit,
+  setCachedHostMiss,
+} from "@/lib/valkey";
 
 const TLS_SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -75,8 +80,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   if (hostResult.kind === "custom_domain") {
+    const cacheLookup = await getCachedHostResolution(hostResult.hostname);
+    if (cacheLookup.state === "miss_sentinel") {
+      return tlsJson({ allowed: false }, 403);
+    }
+    if (cacheLookup.state === "hit") {
+      if (cacheLookup.tenant.status === "active") {
+        return tlsJson({ allowed: true }, 200);
+      }
+      return tlsJson({ allowed: false }, 403);
+    }
+
     const tenant = await resolveTenantByDomain(hostResult.hostname);
-    if (tenant?.status === "active") {
+    if (tenant === null) {
+      await setCachedHostMiss(hostResult.hostname);
+      return tlsJson({ allowed: false }, 403);
+    }
+
+    await setCachedHostHit(hostResult.hostname, tenant);
+    if (tenant.status === "active") {
       return tlsJson({ allowed: true }, 200);
     }
     return tlsJson({ allowed: false }, 403);

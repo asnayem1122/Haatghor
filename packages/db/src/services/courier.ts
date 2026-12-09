@@ -4,6 +4,7 @@ import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AppError,
+  buildOrderShippedNotificationDedupeKey,
   canAdvanceShipmentStatus,
   computeCourierCodAmountPaisa,
   courierConfigUpsertSchema,
@@ -33,6 +34,23 @@ import {
   getSecretLast4,
   hashWebhookSecret,
 } from "./crypto-vault";
+import { enqueueOutboxEvent } from "./outbox";
+
+async function enqueueOrderShippedNotificationIfTransitioned(
+  tx: DbTx,
+  tenantId: string,
+  orderId: string,
+  previousOrderStatus: string,
+  nextOrderStatus: OrderStatus,
+): Promise<void> {
+  if (previousOrderStatus !== "shipped" && nextOrderStatus === "shipped") {
+    await enqueueOutboxEvent(tx, tenantId, {
+      eventType: "notification.order.shipped",
+      dedupeKey: buildOrderShippedNotificationDedupeKey(orderId),
+      payload: { orderId },
+    });
+  }
+}
 
 const uuidSchema = z.string().uuid();
 const DEFAULT_DISPATCH_LEASE_SECONDS = 30;
@@ -611,6 +629,14 @@ export async function finalizeCourierDispatch(
     },
   });
 
+  await enqueueOrderShippedNotificationIfTransitioned(
+    tx,
+    validTenantId,
+    validOrderId,
+    order.orderStatus,
+    updatedOrder.orderStatus as OrderStatus,
+  );
+
   return { order: updatedOrder, shipment: updatedShipment };
 }
 
@@ -898,6 +924,14 @@ export async function applyCourierTrackingSync(
     },
   });
 
+  await enqueueOrderShippedNotificationIfTransitioned(
+    tx,
+    validTenantId,
+    validOrderId,
+    order.orderStatus,
+    nextOrderStatus,
+  );
+
   return {
     order: updatedOrder ?? order,
     shipment: updatedShipment ?? shipment,
@@ -1114,6 +1148,14 @@ export async function applyCourierWebhookEvent(
         : {}),
     },
   });
+
+  await enqueueOrderShippedNotificationIfTransitioned(
+    tx,
+    validTenantId,
+    order.id,
+    order.orderStatus,
+    nextOrderStatus,
+  );
 
   return { matched: true, retryAfterSeconds: null, updated: true };
 }

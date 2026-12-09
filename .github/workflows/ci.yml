@@ -75,6 +75,18 @@ jobs:
       CUSTOM_DOMAIN_DNS_SERVERS: "127.0.0.1:5354"
       VALKEY_QUEUE_URL: redis://localhost:6379
       WORKER_PORT: "3001"
+      WORKER_HOST: "127.0.0.1"
+      WEB_INTERNAL_ORIGIN: http://127.0.0.1:3000
+      SMS_ENABLED: "true"
+      EMAIL_ENABLED: "true"
+      SMS_API_BASE_URL: http://127.0.0.1:4030
+      SMS_API_KEY: ci-sms-api-key
+      SMS_SENDER_ID: HAATGHOR
+      EMAIL_API_BASE_URL: http://127.0.0.1:4030
+      EMAIL_API_KEY: ci-email-api-key
+      EMAIL_FROM: "Haatghor <no-reply@haatghor.com.bd>"
+      OUTBOX_COMPLETED_RETENTION_DAYS: "7"
+      OUTBOX_DEAD_LETTER_RETENTION_DAYS: "30"
 
     steps:
       - name: Checkout repository
@@ -136,3 +148,10 @@ jobs:
 
       - name: Run Playwright E2E tests
         run: pnpm test:e2e
+
+      - name: Build production Docker images and validate sharp + Caddyfile
+        run: |
+          docker build -f apps/web/Dockerfile -t haatghor-web:ci .
+          docker build -f apps/worker/Dockerfile -t haatghor-worker:ci .
+          docker run --rm haatghor-worker:ci node -e "import('sharp').then((m) => m.default({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).webp().toBuffer())"
+          docker run --rm -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -e ROOT_DOMAIN=haatghor.example -e INTERNAL_TLS_ASK_SECRET=ci-test-secret caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

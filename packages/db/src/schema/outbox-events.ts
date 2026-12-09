@@ -63,6 +63,22 @@ export const outboxEvents = pgTable(
     index("outbox_events_pending_poll_idx")
       .on(t.nextAttemptAt, t.createdAt)
       .where(sql`${t.status} = 'pending'`),
+    index("outbox_events_pending_outbox_poll_idx")
+      .on(t.nextAttemptAt, t.createdAt)
+      .where(
+        sql`${t.status} = 'pending' AND ${t.eventType} <> 'media.product.optimize'`,
+      ),
+    index("outbox_events_pending_media_poll_idx")
+      .on(t.nextAttemptAt, t.createdAt)
+      .where(
+        sql`${t.status} = 'pending' AND ${t.eventType} = 'media.product.optimize'`,
+      ),
+    index("outbox_events_completed_prune_idx")
+      .on(t.processedAt)
+      .where(sql`${t.status} = 'completed' AND ${t.processedAt} IS NOT NULL`),
+    index("outbox_events_dead_letter_prune_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.status} = 'dead_letter'`),
     index("outbox_events_processing_lease_idx")
       .on(t.leaseExpiresAt)
       .where(sql`${t.status} = 'processing'`),
@@ -73,7 +89,7 @@ export const outboxEvents = pgTable(
     ),
     check(
       "outbox_events_event_type_check",
-      sql`${t.eventType} IN ('domain.host_cache.invalidate', 'payment.sslcommerz.reconcile')`,
+      sql`${t.eventType} IN ('domain.host_cache.invalidate', 'payment.sslcommerz.reconcile', 'media.product.optimize', 'notification.order.placed', 'notification.order.payment_verified', 'notification.order.payment_rejected', 'notification.order.shipped', 'notification.order.late_payment_flagged', 'notification.staff.invitation_created')`,
     ),
     check(
       "outbox_events_status_check",

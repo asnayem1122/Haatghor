@@ -15,6 +15,7 @@ import {
 } from "@haatghor/db/client";
 import {
   deliveryRules,
+  tenantGatewayConfigs,
   tenantPaymentConfigs,
   tenantProfiles,
   tenants,
@@ -23,6 +24,7 @@ import {
   createInitialTenantProfile,
   provisionTenantStore,
   seedDefaultDeliveryRules,
+  upsertTenantGatewayConfig,
   upsertTenantPaymentConfig,
 } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
@@ -248,6 +250,9 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
   const revalidateSecret =
     process.env.INTERNAL_REVALIDATE_SECRET ??
     "test-internal-revalidate-secret-at-least-32-chars";
+  const paymentEncryptionKey =
+    process.env.PAYMENT_ENCRYPTION_KEY ??
+    "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
   let appPool: Pool;
   let migratorPool: Pool;
@@ -314,6 +319,18 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
           instructionsBn: `কালাম বিকাশ ${runSuffix}`,
           isActive: true,
         });
+        await upsertTenantGatewayConfig(
+          tx,
+          kalamId,
+          {
+            provider: "sslcommerz",
+            storeId: `kalam_store_secret_${runSuffix}`,
+            storePasswd: `kalam_passwd_secret_${runSuffix}`,
+            isSandbox: true,
+            isActive: true,
+          },
+          { encryptionKey: paymentEncryptionKey },
+        );
       },
       { db: appDb },
     );
@@ -363,6 +380,7 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
         COURIER_ENCRYPTION_KEY:
           process.env.COURIER_ENCRYPTION_KEY ??
           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        PAYMENT_ENCRYPTION_KEY: paymentEncryptionKey,
         STEADFAST_API_BASE_URL:
           process.env.STEADFAST_API_BASE_URL ?? "http://127.0.0.1:4010/api/v1",
       },
@@ -382,6 +400,9 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
     } finally {
       for (const tid of [kalamId, rodelaId]) {
         if (!tid) continue;
+        await migratorDb
+          .delete(tenantGatewayConfigs)
+          .where(eq(tenantGatewayConfigs.tenantId, tid));
         await migratorDb
           .delete(tenantPaymentConfigs)
           .where(eq(tenantPaymentConfigs.tenantId, tid));
@@ -424,11 +445,16 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
 
     expect(kalamCheckout.status).toBe(200);
     expect(kalamCheckout.body).toContain("01711000801");
+    expect(kalamCheckout.body).toContain('\\"sslcommerzEnabled\\":true');
+    expect(kalamCheckout.body).not.toContain(`kalam_store_secret_${runSuffix}`);
+    expect(kalamCheckout.body).not.toContain(`kalam_passwd_secret_${runSuffix}`);
     expect(kalamCheckout.body).not.toContain("01811000902");
     expect(kalamCheckout.body).not.toContain(`Rodela Nagad Ref ${runSuffix}`);
 
     expect(rodelaCheckout.status).toBe(200);
     expect(rodelaCheckout.body).toContain("01811000902");
+    expect(rodelaCheckout.body).toContain('\\"sslcommerzEnabled\\":false');
+    expect(rodelaCheckout.body).not.toContain('\\"sslcommerzEnabled\\":true');
     expect(rodelaCheckout.body).not.toContain("01711000801");
     expect(rodelaCheckout.body).not.toContain(`Kalam Bkash Ref ${runSuffix}`);
   });
@@ -440,6 +466,12 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
        WHERE tenant_id = $1 AND provider = 'bkash'`,
       [kalamId],
     );
+    await migratorPool.query(
+      `UPDATE public.tenant_gateway_configs
+       SET is_active = false, updated_at = now()
+       WHERE tenant_id = $1 AND provider = 'sslcommerz'`,
+      [kalamId],
+    );
 
     const beforeRevalidate = await sendHttpRequest({
       port,
@@ -448,6 +480,7 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
     });
     expect(beforeRevalidate.status).toBe(200);
     expect(beforeRevalidate.body).toContain("01711000801");
+    expect(beforeRevalidate.body).toContain('\\"sslcommerzEnabled\\":true');
 
     const revalidateRes = await sendHttpRequest({
       port,
@@ -470,6 +503,8 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
     });
     expect(afterRevalidate.status).toBe(200);
     expect(afterRevalidate.body).toContain("01711000888");
+    expect(afterRevalidate.body).toContain('\\"sslcommerzEnabled\\":false');
+    expect(afterRevalidate.body).not.toContain('\\"sslcommerzEnabled\\":true');
     expect(afterRevalidate.body).not.toContain("01811000902");
   });
 });

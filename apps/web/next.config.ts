@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
     "@haatghor/db",
     "@haatghor/storage",
     "@haatghor/courier",
+    "@haatghor/payments",
   ],
 };
 

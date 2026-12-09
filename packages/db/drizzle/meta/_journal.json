@@ -57,6 +57,20 @@
       "when": 1796721915106,
       "tag": "0007_gate4_rls_force_fks_and_revokes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796779390896,
+      "tag": "0008_gate5_byog_outbox_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796779401850,
+      "tag": "0009_gate5_rls_force_rpcs_and_grants",
+      "breakpoints": true
     }
   ]
 }

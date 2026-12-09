@@ -195,6 +195,36 @@ export default tseslint.config(
     },
   },
   {
+    files: ["packages/payments/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "next/cache",
+              importNames: ["unstable_cache"],
+              message:
+                "unstable_cache is banned. Use Next.js 'use cache' with explicit tenantId and tenant:<id>:* tags.",
+            },
+            {
+              name: "@haatghor/db",
+              message:
+                "@haatghor/payments must remain decoupled from @haatghor/db.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@haatghor/db/*"],
+              message:
+                "@haatghor/payments must remain decoupled from @haatghor/db/*.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
     languageOptions: {
       globals: {

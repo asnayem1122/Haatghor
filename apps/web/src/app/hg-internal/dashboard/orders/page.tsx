@@ -35,6 +35,11 @@ async function OrdersPageContent() {
         orderStatus: entry.order.orderStatus as OrderStatus,
         mfsProvider: entry.order.mfsProvider,
         mfsTrxId: entry.order.mfsTrxId,
+        reservationExpiresAt:
+          entry.order.reservationExpiresAt?.toISOString() ?? null,
+        latePaymentFlaggedAt:
+          entry.order.latePaymentFlaggedAt?.toISOString() ?? null,
+        refundedAt: entry.order.refundedAt?.toISOString() ?? null,
         totalPaisa: entry.order.totalPaisa,
         createdAt: entry.order.createdAt.toISOString(),
       },

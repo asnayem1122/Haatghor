@@ -22,6 +22,7 @@ import {
   type OrderItem,
   type VariantOptionsJson,
 } from "../schema/index";
+import { hasActiveTenantGatewayConfig } from "./payments";
 
 const uuidSchema = z.string().uuid();
 
@@ -691,3 +692,32 @@ export async function listPublicTenantPaymentConfigs(
     instructionsBn: row.instructionsBn,
   }));
 }
+
+export interface StorefrontPaymentOptions {
+  mfsConfigs: PublicTenantPaymentConfig[];
+  sslcommerzEnabled: boolean;
+}
+
+/**
+ * Returns public Manual MFS receiver instructions and SSLCommerz availability
+ * flag (never returning gateway credentials or secrets) for storefront `/checkout`.
+ */
+export async function getStorefrontPaymentOptions(
+  tx: DbTx,
+  tenantId: string,
+): Promise<StorefrontPaymentOptions> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const mfsConfigs = await listPublicTenantPaymentConfigs(tx, validTenantId);
+  const sslcommerzEnabled = await hasActiveTenantGatewayConfig(
+    tx,
+    validTenantId,
+    "sslcommerz",
+  );
+
+  return {
+    mfsConfigs,
+    sslcommerzEnabled,
+  };
+}
+
+export { hasActiveTenantGatewayConfig };

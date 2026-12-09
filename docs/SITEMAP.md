@@ -9,4 +9,5 @@
 - **Gate 2:** [02-merchant-guild.md](./designs/02-merchant-guild.md) — Merchant Control Plane (`app.<ROOT_DOMAIN>`), Better Auth + Org RBAC, Catalog, Search & S3/MinIO Media Pipeline *(2026-12-07, @asnayem1122)*
 - **Gate 3:** [03-haatghor-aura.md](./designs/03-haatghor-aura.md) — Bilingual Storefront (`EN`/`বাংলা`), Swatch PDP, Tenant-Isolated Cart & Concurrency-Safe Guest COD Checkout *(2026-12-08, @asnayem1122)*
 - **Gate 4:** [04-payments-fulfillment-couriers.md](./designs/04-payments-fulfillment-couriers.md) — Manual MFS (`bKash`/`Nagad`/`Rocket`), Merchant Fulfillment Dashboard, `@media print` BD Invoice, AES-256-GCM Vault & Steadfast Courier Dispatch *(2026-12-08, @asnayem1122)*
-- **Gate 5:** BYOG Gateways, Outbox/BullMQ Workers, Observability, Performance Budget & Production Hardening *(upcoming)*
+- **Gate 5:** [05-byog-worker-domains.md](./designs/05-byog-worker-domains.md) — Transactional Outbox + BullMQ Worker (`apps/worker`), BYOG SSLCommerz Payments, Reservation Reaper & Self-Serve Custom Domains *(2026-12-08, @asnayem1122)*
+- **Gate 6:** Media WebP Transcoding, Async SMS/Email Notifications, Telemetry & Production Docker Hardening *(upcoming)*

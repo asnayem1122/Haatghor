@@ -1,11 +1,13 @@
 import Redis from "ioredis";
 import { z } from "zod";
 import type { ResolvedTenant } from "@haatghor/db/routing";
+import { buildHostCacheKey, HOST_CACHE_KEY_PREFIX } from "@haatghor/shared";
 
-const HOST_CACHE_KEY_PREFIX = "routing:host:";
 const POSITIVE_TTL_SECONDS = 300;
 const NEGATIVE_TTL_SECONDS = 30;
 const NEGATIVE_CACHE_SENTINEL = "__MISS__";
+
+export { buildHostCacheKey, HOST_CACHE_KEY_PREFIX };
 
 const cachedTenantSchema = z.object({
   tenantId: z.string().uuid(),
@@ -43,10 +45,6 @@ function logValkeyError(event: string, detail: Record<string, unknown>): void {
       ...detail,
     }),
   );
-}
-
-export function buildHostCacheKey(normalizedHostname: string): string {
-  return `${HOST_CACHE_KEY_PREFIX}${normalizedHostname.toLowerCase()}`;
 }
 
 export function getValkeyClient(): Redis | null {

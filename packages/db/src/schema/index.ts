@@ -77,3 +77,13 @@ export {
   type NewOrderEvent,
   type OrderEvent,
 } from "./order-events";
+export {
+  tenantGatewayConfigs,
+  type NewTenantGatewayConfig,
+  type TenantGatewayConfig,
+} from "./tenant-gateway-configs";
+export {
+  outboxEvents,
+  type NewOutboxEvent,
+  type OutboxEvent,
+} from "./outbox-events";

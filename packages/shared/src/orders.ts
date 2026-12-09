@@ -8,8 +8,11 @@ import {
   codCheckoutRequestSchema,
 } from "./storefront";
 
-export const PAYMENT_METHODS = ["cod", "manual_mfs"] as const;
+export const PAYMENT_METHODS = ["cod", "manual_mfs", "byog_sslcommerz"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const GATEWAY_PROVIDERS = ["sslcommerz"] as const;
+export type GatewayProvider = (typeof GATEWAY_PROVIDERS)[number];
 
 export const MFS_PROVIDERS = ["bkash", "nagad", "rocket"] as const;
 export type MfsProvider = (typeof MFS_PROVIDERS)[number];
@@ -19,9 +22,11 @@ export type MfsAccountType = (typeof MFS_ACCOUNT_TYPES)[number];
 
 export const PAYMENT_STATUSES = [
   "unpaid",
+  "pending_payment",
   "pending_verification",
   "paid",
   "rejected",
+  "refunded",
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
@@ -53,7 +58,12 @@ export const SHIPMENT_STATUSES = [
 ] as const;
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 
-export const ORDER_EVENT_ACTORS = ["customer", "merchant", "webhook"] as const;
+export const ORDER_EVENT_ACTORS = [
+  "customer",
+  "merchant",
+  "webhook",
+  "system",
+] as const;
 export type OrderEventActor = (typeof ORDER_EVENT_ACTORS)[number];
 
 export const MERCHANT_ROLES_LIST = ["owner", "manager", "packer"] as const;
@@ -67,12 +77,41 @@ export const MERCHANT_ORDER_TRANSITIONS = [
   "cancel",
   "confirm_return",
   "mark_cod_paid",
+  "mark_refunded",
 ] as const;
 export type MerchantOrderTransitionAction =
   (typeof MERCHANT_ORDER_TRANSITIONS)[number];
 
 export const MFS_TRX_ID_REGEX = /^[A-Z0-9]{6,32}$/;
 export const MFS_OVERDUE_THRESHOLD_MINUTES = 120;
+export const MAX_PENDING_BYOG_ORDERS_PER_PHONE = 3;
+export const BYOG_RESERVATION_TTL_MINUTES = 20;
+
+export const OUTBOX_EVENT_TYPES = [
+  "domain.host_cache.invalidate",
+  "payment.sslcommerz.reconcile",
+] as const;
+export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[number];
+
+export const OUTBOX_EVENT_STATUSES = [
+  "pending",
+  "processing",
+  "completed",
+  "dead_letter",
+] as const;
+export type OutboxEventStatus = (typeof OUTBOX_EVENT_STATUSES)[number];
+
+export interface OutboxEventPayloadMap {
+  "domain.host_cache.invalidate": {
+    hostname: string;
+    reason: "verified" | "deleted";
+  };
+  "payment.sslcommerz.reconcile": {
+    orderId: string;
+    gatewayTranId: string;
+    valId: string;
+  };
+}
 
 export function normalizeMfsTrxId(raw: string): string {
   return raw.trim().toUpperCase();
@@ -95,6 +134,31 @@ export const mfsCheckoutRequestSchema = codCheckoutRequestSchema.extend({
 });
 
 export type MfsCheckoutRequest = z.infer<typeof mfsCheckoutRequestSchema>;
+
+export const byogCheckoutRequestSchema = codCheckoutRequestSchema.extend({
+  lines: z.array(cartLineInputSchema).min(1).max(50),
+  deliveryZone: z.enum(DELIVERY_ZONES),
+});
+
+export type ByogCheckoutRequest = z.infer<typeof byogCheckoutRequestSchema>;
+
+export const gatewayConfigUpsertSchema = z.object({
+  provider: z.enum(GATEWAY_PROVIDERS).default("sslcommerz"),
+  storeId: z.string().trim().min(3).max(128).optional(),
+  storePasswd: z.string().trim().min(4).max(256).optional(),
+  isSandbox: z.boolean().default(true),
+  isActive: z.boolean().default(true),
+});
+
+export type GatewayConfigUpsertInput = z.infer<
+  typeof gatewayConfigUpsertSchema
+>;
+
+export const domainCreateSchema = z.object({
+  hostname: z.string().trim().toLowerCase().min(4).max(253),
+});
+
+export type DomainCreateInput = z.infer<typeof domainCreateSchema>;
 
 export const paymentConfigUpsertSchema = z.object({
   provider: z.enum(MFS_PROVIDERS),
@@ -125,6 +189,12 @@ export const orderFilterQuerySchema = z.object({
   orderStatus: z.enum(ORDER_STATUSES).optional(),
   paymentStatus: z.enum(PAYMENT_STATUSES).optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  latePaymentOnly: z
+    .union([
+      z.boolean(),
+      z.enum(["true", "false"]).transform((val) => val === "true"),
+    ])
+    .optional(),
   q: z.string().trim().max(80).optional().default(""),
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
   cursor: z.string().uuid().optional(),
@@ -148,6 +218,10 @@ export const orderTransitionRequestSchema = z.discriminatedUnion("action", [
     action: z.literal("mark_cod_paid"),
     reason: optionalReasonSchema,
   }),
+  z.object({
+    action: z.literal("mark_refunded"),
+    reason: optionalReasonSchema,
+  }),
 ]);
 
 export type OrderTransitionRequest = z.infer<
@@ -162,6 +236,8 @@ export interface ValidateOrderTransitionInput {
   orderStatus: OrderStatus;
   restockedAt: Date | null;
   hasActiveShipment: boolean;
+  reservationExpiresAt?: Date | null | undefined;
+  now?: Date | undefined;
 }
 
 export interface ValidateOrderTransitionResult {
@@ -272,6 +348,19 @@ export function validateOrderTransition(
         );
       }
       if (
+        input.paymentMethod === "byog_sslcommerz" &&
+        input.paymentStatus === "pending_payment" &&
+        input.reservationExpiresAt &&
+        input.reservationExpiresAt.getTime() >
+          (input.now ?? new Date()).getTime()
+      ) {
+        throw new AppError(
+          "INVALID_ORDER_TRANSITION",
+          "Cannot manually cancel an unpaid SSLCommerz order while its 20-minute payment reservation is still active.",
+          409,
+        );
+      }
+      if (
         input.orderStatus !== "pending" &&
         input.orderStatus !== "confirmed" &&
         input.orderStatus !== "packed"
@@ -340,6 +429,25 @@ export function validateOrderTransition(
       return {
         paymentStatus: "paid",
         orderStatus: "delivered",
+        requiresRestock: false,
+      };
+    }
+
+    case "mark_refunded": {
+      if (
+        input.paymentMethod !== "byog_sslcommerz" ||
+        input.paymentStatus !== "paid" ||
+        (input.orderStatus !== "cancelled" && input.orderStatus !== "returned")
+      ) {
+        throw new AppError(
+          "INVALID_ORDER_TRANSITION",
+          "Only paid SSLCommerz orders that are cancelled or returned can be marked as refunded.",
+          409,
+        );
+      }
+      return {
+        paymentStatus: "refunded",
+        orderStatus: input.orderStatus,
         requiresRestock: false,
       };
     }
@@ -420,14 +528,15 @@ export function mapShipmentStatusToOrderStatus(
 
 /**
  * Computes Steadfast COD collection amount in integer paisa rounded to the
- * nearest whole Taka (`100` paisa). Already-paid orders collect `0`.
+ * nearest whole Taka (`100` paisa). Only `unpaid` orders collect COD;
+ * `paid`, `pending_payment`, `rejected`, and `refunded` orders collect `0`.
  */
 export function computeCourierCodAmountPaisa(
   totalPaisa: number,
   paymentStatus: PaymentStatus,
 ): Paisa {
   const validTotal = paisaSchema.parse(totalPaisa);
-  if (paymentStatus === "paid") {
+  if (paymentStatus !== "unpaid") {
     return 0;
   }
   return Math.round(validTotal / 100) * 100;

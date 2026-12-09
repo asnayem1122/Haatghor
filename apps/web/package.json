@@ -12,6 +12,7 @@
   "dependencies": {
     "@haatghor/courier": "workspace:*",
     "@haatghor/db": "workspace:*",
+    "@haatghor/payments": "workspace:*",
     "@haatghor/shared": "workspace:*",
     "@haatghor/storage": "workspace:*",
     "@haatghor/ui": "workspace:*",

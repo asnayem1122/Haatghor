@@ -33,6 +33,12 @@ export interface SerializedOrderDetail {
     mfsSenderPhone: string | null;
     mfsTrxId: string | null;
     mfsVerifiedAt: string | null;
+    reservationExpiresAt: string | null;
+    gatewayProvider: string | null;
+    gatewayTranId: string | null;
+    gatewayValId: string | null;
+    latePaymentFlaggedAt: string | null;
+    refundedAt: string | null;
     restockedAt: string | null;
     couponCode: string | null;
     subtotalPaisa: number;
@@ -125,13 +131,31 @@ export function OrderDetailClient({
     order.orderStatus === "confirmed" &&
     (order.paymentMethod === "cod" || order.paymentStatus === "paid");
 
+  const isByogReservationActive =
+    order.paymentMethod === "byog_sslcommerz" &&
+    order.paymentStatus === "pending_payment" &&
+    order.orderStatus === "pending" &&
+    order.reservationExpiresAt !== null &&
+    new Date(order.reservationExpiresAt).getTime() > Date.now();
+
   const canCancel =
     isActiveTenant &&
     isManagerOrOwner &&
     order.paymentStatus !== "pending_verification" &&
+    !isByogReservationActive &&
     ["pending", "confirmed", "packed"].includes(order.orderStatus) &&
     !activeShipment &&
     order.restockedAt === null;
+
+  const canMarkRefunded =
+    isActiveTenant &&
+    isManagerOrOwner &&
+    order.paymentMethod === "byog_sslcommerz" &&
+    order.paymentStatus === "paid" &&
+    (order.orderStatus === "cancelled" || order.orderStatus === "returned");
+
+  const hasLatePaymentAlert =
+    order.latePaymentFlaggedAt !== null && order.paymentStatus === "paid";
 
   const canConfirmReturn =
     isActiveTenant &&
@@ -295,6 +319,14 @@ export function OrderDetailClient({
                   Overdue MFS Verification (&gt;120m)
                 </span>
               )}
+              {hasLatePaymentAlert && (
+                <span
+                  data-testid="order-detail-late-payment-alert"
+                  className="rounded-full bg-amber-600 px-3 py-1 text-white"
+                >
+                  Late Payment — Refund Required
+                </span>
+              )}
             </div>
           </div>
 
@@ -443,6 +475,35 @@ export function OrderDetailClient({
               </button>
             )}
 
+            {canMarkRefunded && (
+              <button
+                type="button"
+                data-testid="action-mark-refunded"
+                disabled={busyAction !== null}
+                onClick={() => {
+                  void runTransition(
+                    "mark_refunded",
+                    "Confirm Refund Issued in SSLCommerz Portal",
+                  );
+                }}
+                className="rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
+              >
+                Confirm Refund Issued in SSLCommerz Portal
+              </button>
+            )}
+
+            {isByogReservationActive && isManagerOrOwner && (
+              <button
+                type="button"
+                data-testid="action-cancel-locked"
+                disabled
+                title="Cannot cancel an unpaid SSLCommerz order while its 20-minute payment reservation is active."
+                className="cursor-not-allowed rounded-lg border border-stone-300 bg-stone-100 px-3.5 py-2 text-xs font-medium text-stone-500"
+              >
+                Cancel &amp; Restock (20m Payment Hold Active)
+              </button>
+            )}
+
             {canCancel && (
               <button
                 type="button"
@@ -508,6 +569,39 @@ export function OrderDetailClient({
                   TrxID:{" "}
                   <strong className="font-mono">{order.mfsTrxId}</strong>
                 </p>
+              </div>
+            )}
+            {order.paymentMethod === "byog_sslcommerz" && (
+              <div className="mt-3 rounded-lg border border-[#E5E0D8] bg-[#FAF7F2] p-3">
+                <p className="font-semibold">Online Gateway: SSLCommerz</p>
+                {order.gatewayTranId && (
+                  <p>
+                    Tran ID:{" "}
+                    <span className="font-mono">{order.gatewayTranId}</span>
+                  </p>
+                )}
+                {order.gatewayValId && (
+                  <p>
+                    Val ID:{" "}
+                    <strong className="font-mono">{order.gatewayValId}</strong>
+                  </p>
+                )}
+                {order.reservationExpiresAt && (
+                  <p>
+                    Reservation Expires:{" "}
+                    <span className="font-mono">
+                      {new Date(order.reservationExpiresAt).toLocaleString()}
+                    </span>
+                  </p>
+                )}
+                {order.refundedAt && (
+                  <p>
+                    Refunded At:{" "}
+                    <span className="font-mono">
+                      {new Date(order.refundedAt).toLocaleString()}
+                    </span>
+                  </p>
+                )}
               </div>
             )}
           </section>

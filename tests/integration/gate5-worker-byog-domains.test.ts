@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import net from "node:net";
 import { resolve } from "node:path";
 import { eq } from "drizzle-orm";
@@ -385,30 +386,27 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
     );
     await waitForHttpReady(dnsHttpPort, "/health", dnsStubChild);
 
-    const workerEsbuildBin = resolve(workerDir, "node_modules/esbuild/bin/esbuild");
-    const workerBundlePath = resolve(workerDir, "dist/index.js");
-    if (existsSync(workerEsbuildBin)) {
-      await runCommand(
-        process.execPath,
-        [
-          workerEsbuildBin,
-          "src/index.ts",
-          "--platform=node",
-          "--format=esm",
-          "--bundle",
-          "--conditions=react-server",
-          "--external:pg",
-          "--external:ioredis",
-          "--external:bullmq",
-          "--outfile=dist/index.js",
-        ],
-        workerDir,
-      );
-    } else if (!existsSync(workerBundlePath)) {
-      throw new Error(
-        `Missing worker esbuild binary at ${workerEsbuildBin} and prebuilt bundle at ${workerBundlePath}.`,
-      );
-    }
+    const workerRequire = createRequire(resolve(workerDir, "package.json"));
+    const esbuild = workerRequire("esbuild") as {
+      build: (options: {
+        entryPoints: string[];
+        platform: "node";
+        format: "esm";
+        bundle: boolean;
+        conditions: string[];
+        external: string[];
+        outfile: string;
+      }) => Promise<unknown>;
+    };
+    await esbuild.build({
+      entryPoints: [resolve(workerDir, "src/index.ts")],
+      platform: "node",
+      format: "esm",
+      bundle: true,
+      conditions: ["react-server"],
+      external: ["pg", "ioredis", "bullmq"],
+      outfile: resolve(workerDir, "dist/index.js"),
+    });
 
     const nextBin = resolve(webDir, "node_modules/next/dist/bin/next");
     await runCommand(process.execPath, [nextBin, "build"], webDir);

@@ -851,7 +851,7 @@ describe("Gate 6 PostgreSQL 18 RLS, Media CAS, Lane Claiming, Pruning RPC & Noti
       .insert(orders)
       .values({
         tenantId: tenantAId,
-        orderNumber: `HG-261209-${randomUUID().slice(0, 10).toUpperCase()}`,
+        orderNumber: `HG-261209-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
         idempotencyKey: randomUUID(),
         payloadHash: "late-hash",
         receiptTokenHash: "late-receipt",
@@ -864,7 +864,7 @@ describe("Gate 6 PostgreSQL 18 RLS, Media CAS, Lane Claiming, Pruning RPC & Noti
         orderStatus: "cancelled",
         restockedAt: new Date(),
         gatewayProvider: "sslcommerz",
-        gatewayTranId: `HG-261209-${randomUUID().slice(0, 10).toUpperCase()}`,
+        gatewayTranId: `HG-261209-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
         reservationExpiresAt: new Date(Date.now() - 60_000),
         subtotalPaisa: 10_000,
         bundleDiscountPaisa: 0,

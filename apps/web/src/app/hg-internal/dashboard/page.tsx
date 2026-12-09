@@ -61,11 +61,11 @@ async function DashboardOverviewContent() {
 
   const { session, organizations } = loaded;
   const stats = await withTenant(session.tenantId, async (tx) => {
-    const [prods, cats, ordersRes] = await Promise.all([
-      listProducts(tx, session.tenantId, { limit: 100 }),
-      listCategories(tx, session.tenantId),
-      listMerchantOrders(tx, session.tenantId, { limit: 100 }),
-    ]);
+    const prods = await listProducts(tx, session.tenantId, { limit: 100 });
+    const cats = await listCategories(tx, session.tenantId);
+    const ordersRes = await listMerchantOrders(tx, session.tenantId, {
+      limit: 100,
+    });
 
     let gmvPaisa = 0;
     let pendingMfsCount = 0;

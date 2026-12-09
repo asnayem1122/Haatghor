@@ -347,9 +347,9 @@ test.describe("Gate 3B Bilingual Storefront & Guest COD E2E", () => {
 
     // 3. Switch Kalam to Bangla and verify Bengali numerals
     await page.goto("http://kalam.localhost:3000/");
-    const panjabiCard = page.locator(
-      'a[href="/products/handloom-cotton-panjabi"]',
-    );
+    const panjabiCard = page
+      .locator('a[href="/products/handloom-cotton-panjabi"]')
+      .last();
     await expect(panjabiCard).toBeVisible();
     await Promise.all([
       page.waitForEvent("load"),

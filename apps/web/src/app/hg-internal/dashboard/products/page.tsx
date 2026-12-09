@@ -20,10 +20,8 @@ async function ProductsPageContent() {
   const { products, categories } = await withTenant(
     session.tenantId,
     async (tx) => {
-      const [prods, cats] = await Promise.all([
-        listProducts(tx, session.tenantId, { limit: 100 }),
-        listCategories(tx, session.tenantId),
-      ]);
+      const prods = await listProducts(tx, session.tenantId, { limit: 100 });
+      const cats = await listCategories(tx, session.tenantId);
       return { products: prods, categories: cats };
     },
   );

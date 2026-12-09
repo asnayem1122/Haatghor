@@ -865,6 +865,7 @@ describe("Gate 6 PostgreSQL 18 RLS, Media CAS, Lane Claiming, Pruning RPC & Noti
         restockedAt: new Date(),
         gatewayProvider: "sslcommerz",
         gatewayTranId: `HG-261209-${randomUUID().slice(0, 10).toUpperCase()}`,
+        reservationExpiresAt: new Date(Date.now() - 60_000),
         subtotalPaisa: 10_000,
         bundleDiscountPaisa: 0,
         couponDiscountPaisa: 0,

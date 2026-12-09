@@ -360,9 +360,10 @@ export async function GET(
   </head>
   <body style="${escapeHtml(cssVarsInline)} margin:0;min-height:100vh;display:flex;flex-direction:column;background-color:var(--hg-surface);color:var(--hg-ink);font-family:var(--hg-font-sans);line-height:${escapeHtml(tokens.bodyLineHeight)};">
     <header style="border-bottom:1px solid var(--hg-border);background-color:var(--hg-surface);">
-      <div style="max-width:72rem;margin:0 auto;padding:0.75rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
+      <div style="max-width:72rem;margin:0 auto;padding:0.875rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;">
         <a href="/" style="font-weight:700;font-size:1.125rem;color:var(--hg-ink);text-decoration:none;font-family:var(--hg-font-display);">${escapeHtml(profile.displayName)}</a>
         <nav aria-label="Storefront navigation" style="display:flex;align-items:center;gap:1rem;">
+          <a href="/" style="font-size:0.875rem;font-weight:500;color:var(--hg-ink);text-decoration:none;">${effectiveLocale === "bn" ? "হোম" : "Home"}</a>
           <a href="/catalog" style="font-size:0.875rem;font-weight:500;color:var(--hg-ink);text-decoration:none;">${escapeHtml(copy.nav.catalog)}</a>
           <a href="/cart" data-testid="header-cart-link" style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.375rem 0.75rem;font-size:0.875rem;font-weight:600;background-color:var(--hg-accent);color:var(--hg-accent-fg);border-radius:var(--hg-button-radius);text-decoration:none;">
             <span>${escapeHtml(copy.nav.cart)}</span>
@@ -372,11 +373,11 @@ export async function GET(
       </div>
     </header>
 
-    <main style="max-width:42rem;width:100%;margin:0 auto;flex:1;padding:2rem 1rem;box-sizing:border-box;">
-      <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface-muted);border-radius:var(--hg-card-radius);padding:1.5rem;margin-bottom:1.5rem;">
-        <h1 data-testid="receipt-heading" style="margin:0 0 0.5rem;font-size:1.75rem;color:var(--hg-ink);font-family:var(--hg-font-display);">${escapeHtml(receiptHeading)}</h1>
-        <p style="margin:0 0 0.75rem;font-size:0.875rem;font-weight:600;">
-          ${escapeHtml(copy.receipt.orderNumber)}: <span data-testid="receipt-order-number" style="font-family:monospace;">${escapeHtml(order.orderNumber)}</span>
+    <main style="max-width:44rem;width:100%;margin:0 auto;flex:1;padding:2rem 1rem;box-sizing:border-box;">
+      <section style="border:1px solid var(--hg-border);border-top:4px solid var(--hg-accent);background-color:var(--hg-surface-muted);border-radius:var(--hg-card-radius);padding:1.5rem;margin-bottom:1.25rem;">
+        <h1 data-testid="receipt-heading" style="margin:0 0 0.5rem;font-size:1.625rem;color:var(--hg-ink);font-family:var(--hg-font-display);">${escapeHtml(receiptHeading)}</h1>
+        <p style="margin:0 0 0.875rem;font-size:0.875rem;font-weight:600;">
+          ${escapeHtml(copy.receipt.orderNumber)}: <span data-testid="receipt-order-number" style="font-family:monospace;padding:0.125rem 0.375rem;background:var(--hg-surface);border:1px solid var(--hg-border);border-radius:0.25rem;">${escapeHtml(order.orderNumber)}</span>
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;font-size:0.75rem;font-weight:600;">
           <span data-testid="receipt-order-status" style="padding:0.25rem 0.75rem;border-radius:9999px;background-color:var(--hg-accent);color:var(--hg-accent-fg);">${escapeHtml(orderStatusLabel)}</span>
@@ -385,13 +386,13 @@ export async function GET(
         ${mfsSummaryHtml}
         ${byogNoticeHtml}
         ${trackingHtml}
-        <p style="margin:0.75rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.saveLinkNotice)}</p>
+        <p style="margin:0.875rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.saveLinkNotice)}</p>
         ${bookmarkHtml}
       </section>
 
-      <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface);border-radius:var(--hg-card-radius);padding:1.25rem;margin-bottom:1.5rem;font-size:0.875rem;">
-        <h2 style="margin:0 0 0.5rem;font-size:0.9375rem;font-weight:600;">${escapeHtml(copy.receipt.deliveryDetails)}</h2>
-        <p style="margin:0;">${escapeHtml(order.customerName)}</p>
+      <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface);border-radius:var(--hg-card-radius);padding:1.25rem;margin-bottom:1.25rem;font-size:0.875rem;">
+        <h2 style="margin:0 0 0.625rem;font-size:0.875rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--hg-ink-muted);font-weight:700;">${escapeHtml(copy.receipt.deliveryDetails)}</h2>
+        <p style="margin:0;font-weight:600;">${escapeHtml(order.customerName)}</p>
         <p style="margin:0.25rem 0 0;font-family:monospace;">${escapeHtml(order.customerPhone)}</p>
         <p style="margin:0.25rem 0 0;">${escapeHtml(deliveryZoneLabel)}</p>
         <p style="margin:0.25rem 0 0;color:var(--hg-ink-muted);">${escapeHtml(order.deliveryAddress)}</p>
@@ -399,9 +400,9 @@ export async function GET(
       </section>
 
       <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface);border-radius:var(--hg-card-radius);padding:1.25rem;margin-bottom:1.5rem;">
-        <h2 style="margin:0 0 0.5rem;font-size:0.875rem;font-weight:600;">${escapeHtml(copy.receipt.itemsTitle)}</h2>
+        <h2 style="margin:0 0 0.5rem;font-size:0.875rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--hg-ink-muted);font-weight:700;">${escapeHtml(copy.receipt.itemsTitle)}</h2>
         <div>${itemsHtml}</div>
-        <div style="display:flex;flex-direction:column;gap:0.375rem;padding-top:0.75rem;font-size:0.875rem;">
+        <div style="display:flex;flex-direction:column;gap:0.375rem;padding-top:0.875rem;font-size:0.875rem;">
           <div style="display:flex;justify-content:space-between;">
             <span style="color:var(--hg-ink-muted);">${escapeHtml(copy.cart.subtotal)}</span>
             <span style="font-variant-numeric:tabular-nums;">${escapeHtml(formatBdtFromPaisa(order.subtotalPaisa, effectiveLocale))}</span>
@@ -412,20 +413,20 @@ export async function GET(
             <span style="color:var(--hg-ink-muted);">${escapeHtml(copy.cart.deliveryFee)}</span>
             <span style="font-variant-numeric:tabular-nums;">${escapeHtml(deliveryFeeText)}</span>
           </div>
-          <div style="display:flex;justify-content:space-between;border-top:1px solid var(--hg-border);padding-top:0.5rem;font-size:1rem;font-weight:700;">
+          <div style="display:flex;justify-content:space-between;border-top:1px solid var(--hg-border);padding-top:0.625rem;margin-top:0.25rem;font-size:1.0625rem;font-weight:700;">
             <span>${escapeHtml(copy.cart.total)}</span>
             <span data-testid="receipt-total-paisa" style="font-variant-numeric:tabular-nums;">${escapeHtml(formatBdtFromPaisa(order.totalPaisa, effectiveLocale))}</span>
           </div>
         </div>
       </section>
 
-      <a href="/" style="display:inline-block;padding:0.625rem 1.25rem;font-size:0.875rem;font-weight:600;background-color:var(--hg-accent);color:var(--hg-accent-fg);border-radius:var(--hg-button-radius);text-decoration:none;">${escapeHtml(copy.receipt.continueShopping)}</a>
+      <a href="/" style="display:inline-block;padding:0.625rem 1.375rem;font-size:0.875rem;font-weight:600;background-color:var(--hg-accent);color:var(--hg-accent-fg);border-radius:var(--hg-button-radius);text-decoration:none;">${escapeHtml(copy.receipt.continueShopping)}</a>
     </main>
 
     <footer style="border-top:1px solid var(--hg-border);background-color:var(--hg-surface-muted);">
-      <div style="max-width:72rem;margin:0 auto;padding:1.5rem 1rem;display:flex;justify-content:space-between;font-size:0.875rem;">
+      <div style="max-width:72rem;margin:0 auto;padding:1.5rem 1rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.75rem;font-size:0.875rem;">
         <span>${escapeHtml(profile.displayName)}</span>
-        <span style="color:var(--hg-ink-muted);">Haatghor Storefront</span>
+        <span style="color:var(--hg-ink-muted);">Powered by Haatghor</span>
       </div>
     </footer>
   </body>

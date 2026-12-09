@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listMerchantOrders } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
@@ -8,6 +9,11 @@ import {
   OrdersQueueClient,
   type SerializedOrderListItem,
 } from "./_components/orders-queue-client";
+
+export const metadata: Metadata = {
+  title: "Orders & Fulfillment",
+  description: "Verify Manual MFS payments, pack confirmed orders, and dispatch via Steadfast.",
+};
 
 async function OrdersPageContent() {
   const loaded = await loadDashboardSessionOrRedirect([

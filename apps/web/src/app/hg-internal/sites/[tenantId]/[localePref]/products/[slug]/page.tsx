@@ -1,10 +1,36 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { pickLocalizedText } from "@haatghor/shared";
 import { STOREFRONT_THEME_TOKENS } from "@haatghor/ui";
 import { getStorefrontProductBySlugCached } from "@/lib/storefront-cache";
-import { requireActiveStorefrontContext } from "@/lib/storefront-context";
+import {
+  requireActiveStorefrontContext,
+  resolveCachedStorefrontShell,
+} from "@/lib/storefront-context";
 import { ProductBuyBox } from "../../_components/product-buy-box";
 import { ProductStockIsland } from "../../_components/product-stock-island";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ tenantId: string; localePref: string; slug: string }>;
+}): Promise<Metadata> {
+  const { tenantId, localePref, slug } = await params;
+  const ctx = await resolveCachedStorefrontShell(tenantId, localePref);
+  const detail = await getStorefrontProductBySlugCached(ctx.tenantId, slug);
+  if (!detail) {
+    return { title: { absolute: ctx.profile.displayName } };
+  }
+  const title = pickLocalizedText(
+    ctx.effectiveLocale,
+    detail.product.titleEn,
+    detail.product.titleBn,
+  );
+  return {
+    title: { absolute: `${title} | ${ctx.profile.displayName}` },
+  };
+}
 
 async function ProductDetailContent({
   params,

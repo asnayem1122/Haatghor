@@ -35,6 +35,7 @@ export function ProductBuyBox({
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
   const [qty, setQty] = useState<number>(1);
   const [addedNotice, setAddedNotice] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const selectedVariant = useMemo(
     () =>
@@ -151,10 +152,43 @@ export function ProductBuyBox({
     }
   }
 
+  const pdpDiscountPercent =
+    selectedVariant &&
+    selectedVariant.compareAtPaisa !== null &&
+    selectedVariant.compareAtPaisa > selectedVariant.pricePaisa
+      ? Math.round(
+          ((selectedVariant.compareAtPaisa - selectedVariant.pricePaisa) /
+            selectedVariant.compareAtPaisa) *
+            100,
+        )
+      : null;
+
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      {/* Gallery */}
-      <div className="space-y-3">
+    <div className="space-y-6">
+      {/* Breadcrumb Trail */}
+      <nav
+        aria-label="Breadcrumb"
+        className="flex flex-wrap items-center gap-1.5 text-xs"
+        style={{ color: "var(--hg-ink-muted)" }}
+      >
+        <Link href="/" className="hover:underline" style={{ color: "var(--hg-ink)" }}>
+          {locale === "bn" ? "হোম" : "Home"}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <Link
+          href={`/catalog?category=${detail.product.categorySlug}`}
+          className="hover:underline"
+          style={{ color: "var(--hg-ink)" }}
+        >
+          {categoryName}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="truncate font-medium">{productTitle}</span>
+      </nav>
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        {/* Gallery */}
+        <div className="space-y-3">
         <div
           className="relative aspect-[4/5] w-full overflow-hidden border"
           style={{
@@ -236,13 +270,45 @@ export function ProductBuyBox({
       {/* Buy Box */}
       <div className="space-y-6">
         <div className="space-y-2">
-          <Link
-            href={`/catalog?category=${detail.product.categorySlug}`}
-            className="text-xs font-semibold uppercase tracking-wide hover:underline"
-            style={{ color: "var(--hg-ink-muted)" }}
-          >
-            {categoryName}
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link
+              href={`/catalog?category=${detail.product.categorySlug}`}
+              className="text-xs font-semibold uppercase tracking-wide hover:underline"
+              style={{ color: "var(--hg-ink-muted)" }}
+            >
+              {categoryName}
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  void navigator.clipboard
+                    .writeText(window.location.href)
+                    .then(() => {
+                      setCopiedLink(true);
+                      setTimeout(() => {
+                        setCopiedLink(false);
+                      }, 2000);
+                    })
+                    .catch(() => undefined);
+                }
+              }}
+              className="border px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-80"
+              style={{
+                borderColor: "var(--hg-border)",
+                borderRadius: "var(--hg-button-radius)",
+                color: "var(--hg-ink-muted)",
+              }}
+            >
+              {copiedLink
+                ? locale === "bn"
+                  ? "লিংক কপি হয়েছে"
+                  : "Link copied"
+                : locale === "bn"
+                  ? "শেয়ার"
+                  : "Share"}
+            </button>
+          </div>
           <h1
             className={`text-2xl sm:text-3xl ${headingClass}`}
             style={{
@@ -285,12 +351,25 @@ export function ProductBuyBox({
             </span>
             {selectedVariant.compareAtPaisa !== null &&
             selectedVariant.compareAtPaisa > selectedVariant.pricePaisa ? (
-              <span
-                className="text-base line-through tabular-nums"
-                style={{ color: "var(--hg-ink-muted)" }}
-              >
-                {formatBdtFromPaisa(selectedVariant.compareAtPaisa, locale)}
-              </span>
+              <>
+                <span
+                  className="text-base line-through tabular-nums"
+                  style={{ color: "var(--hg-ink-muted)" }}
+                >
+                  {formatBdtFromPaisa(selectedVariant.compareAtPaisa, locale)}
+                </span>
+                {pdpDiscountPercent !== null && pdpDiscountPercent > 0 ? (
+                  <span
+                    className="rounded-full px-2 py-0.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--hg-ink)",
+                      color: "var(--hg-surface)",
+                    }}
+                  >
+                    -{String(pdpDiscountPercent)}%
+                  </span>
+                ) : null}
+              </>
             ) : null}
           </div>
         ) : null}
@@ -496,6 +575,37 @@ export function ProductBuyBox({
           ) : null}
         </div>
 
+        {/* Delivery & Payment Assurance */}
+        <div
+          className="grid gap-2.5 border p-3.5 text-xs sm:grid-cols-2"
+          style={{
+            backgroundColor: "var(--hg-surface-muted)",
+            borderColor: "var(--hg-border)",
+            borderRadius: "var(--hg-card-radius)",
+          }}
+        >
+          <div>
+            <p className="font-semibold" style={{ color: "var(--hg-ink)" }}>
+              {locale === "bn" ? "ডেলিভারি সুবিধা" : "Nationwide Courier"}
+            </p>
+            <p className="mt-0.5" style={{ color: "var(--hg-ink-muted)" }}>
+              {locale === "bn"
+                ? "স্টেডফাস্ট কুরিয়ারে ৬৪ জেলায় দ্রুত ডেলিভারি"
+                : "Fast Steadfast dispatch across all 64 districts"}
+            </p>
+          </div>
+          <div>
+            <p className="font-semibold" style={{ color: "var(--hg-ink)" }}>
+              {locale === "bn" ? "পেমেন্ট অপশন" : "Flexible Payment"}
+            </p>
+            <p className="mt-0.5" style={{ color: "var(--hg-ink-muted)" }}>
+              {locale === "bn"
+                ? "ক্যাশ অন ডেলিভারি · বিকাশ / নগদ · কার্ড"
+                : "Cash on Delivery · bKash / Nagad · Online Pay"}
+            </p>
+          </div>
+        </div>
+
         {/* Description */}
         {productDescription ? (
           <div
@@ -516,6 +626,7 @@ export function ProductBuyBox({
             </p>
           </div>
         ) : null}
+      </div>
       </div>
     </div>
   );

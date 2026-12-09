@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listCategories, listProducts } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { ProductsManager } from "./_components/products-manager";
+
+export const metadata: Metadata = {
+  title: "Products",
+  description: "Manage bilingual catalog items, variants, media, and volume bundles.",
+};
 
 async function ProductsPageContent() {
   const loaded = await loadDashboardSessionOrRedirect();

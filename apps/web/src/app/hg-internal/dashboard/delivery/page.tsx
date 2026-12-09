@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listDeliveryRules } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
@@ -5,6 +6,10 @@ import type { DeliveryZone } from "@haatghor/shared";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { DeliveryEditor } from "./_components/delivery-editor";
+
+export const metadata: Metadata = {
+  title: "Delivery Rules",
+};
 
 async function DeliveryPageContent() {
   const loaded = await loadDashboardSessionOrRedirect();

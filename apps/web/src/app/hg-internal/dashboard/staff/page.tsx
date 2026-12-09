@@ -1,9 +1,14 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import { getAuth } from "@/lib/auth";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { StaffManager } from "./_components/staff-manager";
+
+export const metadata: Metadata = {
+  title: "Staff & Access Control",
+};
 
 async function StaffPageContent() {
   const loaded = await loadDashboardSessionOrRedirect(["owner"]);

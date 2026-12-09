@@ -778,6 +778,8 @@ describe("Gate 6 PostgreSQL 18 RLS, Media CAS, Lane Claiming, Pruning RPC & Noti
       courierConfigId: courierConfigAId,
       provider: "steadfast",
       status: "dispatching",
+      dispatchLeaseToken: randomUUID(),
+      dispatchLeaseExpiresAt: new Date(Date.now() - 60_000),
       consignmentId: "CON-G6-WH-1",
       codAmountPaisa: codPacked.order.totalPaisa,
     });

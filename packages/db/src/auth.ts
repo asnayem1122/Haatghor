@@ -3,6 +3,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getDefaultDbClient, type DbClient } from "./client";
+import { withTenant } from "./tenant";
 import {
   account,
   invitation,
@@ -133,30 +134,35 @@ export async function getPendingInvitationForTenant(
   const db = options.db ?? getDefaultDbClient();
   const now = options.now ?? new Date();
 
-  const [row] = await db
-    .select({
-      invitationId: invitation.id,
-      organizationId: organization.id,
-      tenantId: organization.tenantId,
-      storeDisplayName: tenantProfiles.displayName,
-      email: invitation.email,
-      role: invitation.role,
-    })
-    .from(invitation)
-    .innerJoin(organization, eq(organization.id, invitation.organizationId))
-    .leftJoin(
-      tenantProfiles,
-      eq(tenantProfiles.tenantId, organization.tenantId),
-    )
-    .where(
-      and(
-        eq(organization.tenantId, validTenantId),
-        eq(invitation.id, invitationId),
-        eq(invitation.status, "pending"),
-        gt(invitation.expiresAt, now),
-      ),
-    )
-    .limit(1);
+  const [row] = await withTenant(
+    validTenantId,
+    async (tx) =>
+      tx
+        .select({
+          invitationId: invitation.id,
+          organizationId: organization.id,
+          tenantId: organization.tenantId,
+          storeDisplayName: tenantProfiles.displayName,
+          email: invitation.email,
+          role: invitation.role,
+        })
+        .from(invitation)
+        .innerJoin(organization, eq(organization.id, invitation.organizationId))
+        .leftJoin(
+          tenantProfiles,
+          eq(tenantProfiles.tenantId, organization.tenantId),
+        )
+        .where(
+          and(
+            eq(organization.tenantId, validTenantId),
+            eq(invitation.id, invitationId),
+            eq(invitation.status, "pending"),
+            gt(invitation.expiresAt, now),
+          ),
+        )
+        .limit(1),
+    { db },
+  );
 
   if (!row) {
     return null;
@@ -187,28 +193,33 @@ export async function getOwnerEmailForTenant(
 ): Promise<TenantOwnerEmailContext | null> {
   const validTenantId = uuidSchema.parse(tenantId);
 
-  const [row] = await db
-    .select({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      storeDisplayName: tenantProfiles.displayName,
-    })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .innerJoin(user, eq(user.id, member.userId))
-    .leftJoin(
-      tenantProfiles,
-      eq(tenantProfiles.tenantId, organization.tenantId),
-    )
-    .where(
-      and(
-        eq(organization.tenantId, validTenantId),
-        eq(member.role, "owner"),
-      ),
-    )
-    .orderBy(asc(member.createdAt), asc(member.id))
-    .limit(1);
+  const [row] = await withTenant(
+    validTenantId,
+    async (tx) =>
+      tx
+        .select({
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+          storeDisplayName: tenantProfiles.displayName,
+        })
+        .from(member)
+        .innerJoin(organization, eq(organization.id, member.organizationId))
+        .innerJoin(user, eq(user.id, member.userId))
+        .leftJoin(
+          tenantProfiles,
+          eq(tenantProfiles.tenantId, organization.tenantId),
+        )
+        .where(
+          and(
+            eq(organization.tenantId, validTenantId),
+            eq(member.role, "owner"),
+          ),
+        )
+        .orderBy(asc(member.createdAt), asc(member.id))
+        .limit(1),
+    { db },
+  );
 
   if (!row) {
     return null;

@@ -17,6 +17,7 @@ import {
   orderEvents,
   orderItems,
   orders,
+  outboxEvents,
   products,
   productVariants,
   shipments,
@@ -238,6 +239,9 @@ describe("Gate 4 PostgreSQL 18 RLS, Manual MFS, Null-Safe Restock & Courier Disp
   afterAll(async () => {
     for (const tid of createdTenantIds) {
       if (!tid) continue;
+      await migratorDb
+        .delete(outboxEvents)
+        .where(eq(outboxEvents.tenantId, tid));
       await migratorDb.delete(orderEvents).where(eq(orderEvents.tenantId, tid));
       await migratorDb.delete(shipments).where(eq(shipments.tenantId, tid));
       await migratorDb.delete(orderItems).where(eq(orderItems.tenantId, tid));

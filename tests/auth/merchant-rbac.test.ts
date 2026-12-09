@@ -17,6 +17,7 @@ import {
   coupons,
   deliveryRules,
   organization,
+  outboxEvents,
   productMedia,
   products,
   productVariants,
@@ -318,6 +319,9 @@ describe("Merchant Auth, Origin Cookies, RBAC & Media Pipeline (next start)", ()
     await stopChildProcess(serverProc);
     if (migratorDb) {
       for (const tid of createdTenantIds) {
+        await migratorDb
+          .delete(outboxEvents)
+          .where(eq(outboxEvents.tenantId, tid));
         await migratorDb
           .delete(productMedia)
           .where(eq(productMedia.tenantId, tid));

@@ -5,7 +5,7 @@ import http from "node:http";
 import { createRequire } from "node:module";
 import net from "node:net";
 import { resolve } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Redis from "ioredis";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -209,6 +209,7 @@ async function waitForHttpReady(
 async function waitUntil<T>(
   check: () => Promise<T | null | undefined | false>,
   timeoutMs = 20_000,
+  onTimeoutDiagnostics?: () => Promise<string>,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -218,7 +219,10 @@ async function waitUntil<T>(
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error(`Condition not satisfied within ${String(timeoutMs)}ms.`);
+  const diag = onTimeoutDiagnostics ? `\n${await onTimeoutDiagnostics()}` : "";
+  throw new Error(
+    `Condition not satisfied within ${String(timeoutMs)}ms.${diag}`,
+  );
 }
 
 async function runCommand(
@@ -276,6 +280,7 @@ describe("Gate 6 Integration: Worker Media WebP, Notifications, Retention, Metri
 
   const capturedMessages: CapturedMessage[] = [];
   const revalidateCalls: Array<{ host: string | undefined; body: Record<string, unknown> }> = [];
+  const workerStderrChunks: string[] = [];
   let failNextSms422 = false;
   let failNextRevalidate503 = false;
   let workerAppUrl = "";
@@ -541,6 +546,12 @@ describe("Gate 6 Integration: Worker Media WebP, Notifications, Retention, Metri
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    workerChild.stderr?.on("data", (chunk: Buffer) => {
+      workerStderrChunks.push(chunk.toString("utf8"));
+      if (workerStderrChunks.length > 50) {
+        workerStderrChunks.shift();
+      }
+    });
     await waitForHttpReady(workerPort, "/readyz", workerChild);
   }, 120_000);
 
@@ -638,18 +649,71 @@ describe("Gate 6 Integration: Worker Media WebP, Notifications, Retention, Metri
       { db: appDb },
     );
 
-    // First attempt fails revalidate (503) -> row becomes optimized, rawKey stays intact, then retry succeeds & deletes rawKey
-    const optimizedRow = await waitUntil(async () => {
-      const [row] = await migratorDb
+    const getMediaDiagnostics = async (): Promise<string> => {
+      const [mediaRow] = await migratorDb
         .select()
         .from(productMedia)
         .where(eq(productMedia.id, mediaId));
-      const rawStillExists = await storage.headObject(rawKey);
-      if (row?.mediaStatus === "optimized" && rawStillExists === null) {
-        return row;
-      }
-      return null;
-    });
+      const [outboxRow] = await migratorDb
+        .select()
+        .from(outboxEvents)
+        .where(
+          and(
+            eq(outboxEvents.tenantId, kalamId),
+            eq(outboxEvents.dedupeKey, buildMediaOptimizeDedupeKey(mediaId)),
+          ),
+        );
+      return JSON.stringify({
+        mediaRow: mediaRow ?? null,
+        outboxRow: outboxRow ?? null,
+        revalidateCallsCount: revalidateCalls.length,
+        workerStderr: workerStderrChunks.join("").slice(-2000),
+      });
+    };
+
+    // First attempt commits optimized media + hits 503 on revalidate -> rawKey stays intact
+    await waitUntil(
+      async () => {
+        const [row] = await migratorDb
+          .select()
+          .from(productMedia)
+          .where(eq(productMedia.id, mediaId));
+        if (row?.mediaStatus === "optimized" && revalidateCalls.length >= 1) {
+          return row;
+        }
+        return null;
+      },
+      20_000,
+      getMediaDiagnostics,
+    );
+
+    // Accelerate retry schedule (normally 30s backoff) so attempt 2 runs immediately
+    await migratorDb
+      .update(outboxEvents)
+      .set({ nextAttemptAt: new Date(Date.now() - 1000) })
+      .where(
+        and(
+          eq(outboxEvents.tenantId, kalamId),
+          eq(outboxEvents.dedupeKey, buildMediaOptimizeDedupeKey(mediaId)),
+        ),
+      );
+
+    // Second attempt skips sharp, succeeds revalidate, and deletes rawKey
+    const optimizedRow = await waitUntil(
+      async () => {
+        const [row] = await migratorDb
+          .select()
+          .from(productMedia)
+          .where(eq(productMedia.id, mediaId));
+        const rawStillExists = await storage.headObject(rawKey);
+        if (row?.mediaStatus === "optimized" && rawStillExists === null) {
+          return row;
+        }
+        return null;
+      },
+      20_000,
+      getMediaDiagnostics,
+    );
     cleanupS3Keys.push(optimizedRow.storageKey);
 
     expect(optimizedRow.storageKey).toMatch(/\.webp$/);
@@ -870,7 +934,7 @@ describe("Gate 6 Integration: Worker Media WebP, Notifications, Retention, Metri
         },
         resolveTxt: async () => {
           await Promise.resolve();
-          return [];
+          return [[`haatghor-verify=${createdDom.verificationToken ?? ""}`]];
         },
       },
     });

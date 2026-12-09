@@ -187,22 +187,43 @@ const server = http.createServer(async (req, res) => {
       );
       const formBody = new URLSearchParams(signed).toString();
       const targetUrl = new URL(ipnUrl);
-      const ipnRes = await fetch(
-        `http://127.0.0.1:${targetUrl.port || "3000"}${targetUrl.pathname}${targetUrl.search}`,
-        {
-          method: "POST",
-          headers: {
-            Host: targetUrl.host,
-            "Content-Type": "application/x-www-form-urlencoded",
+      const connectHost =
+        targetUrl.hostname === "localhost" ||
+        targetUrl.hostname.endsWith(".localhost")
+          ? "127.0.0.1"
+          : targetUrl.hostname;
+      const connectPort = Number(targetUrl.port || "3000");
+
+      const ipnResult = await new Promise((resolveIpn, rejectIpn) => {
+        const ipnReq = http.request(
+          {
+            hostname: connectHost,
+            port: connectPort,
+            path: `${targetUrl.pathname}${targetUrl.search}`,
+            method: "POST",
+            headers: {
+              Host: targetUrl.host,
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Content-Length": String(Buffer.byteLength(formBody)),
+            },
           },
-          body: formBody,
-        },
-      );
-      const responseText = await ipnRes.text();
-      jsonResponse(res, 200, {
-        ipnStatus: ipnRes.status,
-        ipnBody: responseText,
+          (ipnRes) => {
+            const chunks = [];
+            ipnRes.on("data", (chunk) => chunks.push(chunk));
+            ipnRes.on("end", () => {
+              resolveIpn({
+                ipnStatus: ipnRes.statusCode ?? 0,
+                ipnBody: Buffer.concat(chunks).toString("utf8"),
+              });
+            });
+          },
+        );
+        ipnReq.on("error", rejectIpn);
+        ipnReq.write(formBody);
+        ipnReq.end();
       });
+
+      jsonResponse(res, 200, ipnResult);
       return;
     }
 

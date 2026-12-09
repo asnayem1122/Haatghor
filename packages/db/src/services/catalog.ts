@@ -577,6 +577,93 @@ export async function deleteProductMedia(
   return deleted[0] ?? null;
 }
 
+export async function getProductMediaForOptimization(
+  tx: DbTx,
+  tenantId: string,
+  mediaId: string,
+): Promise<ProductMedia | null> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validMediaId = uuidSchema.parse(mediaId);
+  const [row] = await tx
+    .select()
+    .from(productMedia)
+    .where(
+      and(
+        eq(productMedia.tenantId, validTenantId),
+        eq(productMedia.id, validMediaId),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
+/**
+ * Atomically transitions a `product_media` row from `raw` to `optimized` with a
+ * new WebP storage key, fenced on `(tenant_id, id, storage_key = rawStorageKey, media_status = 'raw')`.
+ */
+export async function markProductMediaOptimizedCas(
+  tx: DbTx,
+  tenantId: string,
+  input: {
+    mediaId: string;
+    rawStorageKey: string;
+    newStorageKey: string;
+  },
+): Promise<ProductMedia | null> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validMediaId = uuidSchema.parse(input.mediaId);
+  const [updated] = await tx
+    .update(productMedia)
+    .set({
+      storageKey: input.newStorageKey,
+      mediaStatus: "optimized",
+    })
+    .where(
+      and(
+        eq(productMedia.tenantId, validTenantId),
+        eq(productMedia.id, validMediaId),
+        eq(productMedia.storageKey, input.rawStorageKey),
+        eq(productMedia.mediaStatus, "raw"),
+      ),
+    )
+    .returning();
+
+  return updated ?? null;
+}
+
+/**
+ * Marks a `product_media` row `failed` inside `withTenant()`, keeping `rawStorageKey`
+ * live as fallback so storefront images never break.
+ */
+export async function markProductMediaFailed(
+  tx: DbTx,
+  tenantId: string,
+  input: {
+    mediaId: string;
+    rawStorageKey: string;
+  },
+): Promise<ProductMedia | null> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validMediaId = uuidSchema.parse(input.mediaId);
+  const [updated] = await tx
+    .update(productMedia)
+    .set({
+      mediaStatus: "failed",
+    })
+    .where(
+      and(
+        eq(productMedia.tenantId, validTenantId),
+        eq(productMedia.id, validMediaId),
+        eq(productMedia.storageKey, input.rawStorageKey),
+        eq(productMedia.mediaStatus, "raw"),
+      ),
+    )
+    .returning();
+
+  return updated ?? null;
+}
+
 // ---- Volume Bundles ----
 
 export async function listVolumeBundlesByProduct(

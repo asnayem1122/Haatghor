@@ -3,6 +3,8 @@ import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AppError,
+  buildPaymentRejectedNotificationDedupeKey,
+  buildPaymentVerifiedNotificationDedupeKey,
   isMfsVerificationOverdue,
   normalizeBdPhone,
   orderFilterQuerySchema,
@@ -22,11 +24,13 @@ import {
   orderItems,
   orders,
   shipments,
+  tenantProfiles,
   type Order,
   type OrderEvent,
   type OrderItem,
   type Shipment,
 } from "../schema/index";
+import { enqueueOutboxEvent } from "./outbox";
 
 const uuidSchema = z.string().uuid();
 
@@ -52,6 +56,24 @@ export interface MerchantOrderDetail {
   shipments: Shipment[];
   events: OrderEvent[];
   isOverdueMfs: boolean;
+}
+
+export interface OrderNotificationContext {
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  totalPaisa: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  storeDisplayName: string;
+  activeShipment: {
+    id: string;
+    status: ShipmentStatus;
+    trackingCode: string | null;
+    consignmentId: string | null;
+  } | null;
 }
 
 export interface TransitionMerchantOrderInput {
@@ -261,6 +283,78 @@ export async function getMerchantOrderDetail(
       order.paymentStatus as PaymentStatus,
       order.orderStatus as OrderStatus,
     ),
+  };
+}
+
+/**
+ * Hydrates live order, store display name, and latest active shipment
+ * (excluding `'cancelled'` and `'dispatch_failed'`) for notification rendering.
+ */
+export async function getOrderNotificationContext(
+  tx: DbTx,
+  tenantId: string,
+  orderId: string,
+): Promise<OrderNotificationContext | null> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validOrderId = uuidSchema.parse(orderId);
+
+  const [row] = await tx
+    .select({
+      orderId: orders.id,
+      orderNumber: orders.orderNumber,
+      customerName: orders.customerName,
+      customerPhone: orders.customerPhone,
+      totalPaisa: orders.totalPaisa,
+      paymentMethod: orders.paymentMethod,
+      paymentStatus: orders.paymentStatus,
+      orderStatus: orders.orderStatus,
+      storeDisplayName: tenantProfiles.displayName,
+    })
+    .from(orders)
+    .leftJoin(tenantProfiles, eq(tenantProfiles.tenantId, orders.tenantId))
+    .where(and(eq(orders.tenantId, validTenantId), eq(orders.id, validOrderId)))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  const [activeShipment] = await tx
+    .select({
+      id: shipments.id,
+      status: shipments.status,
+      trackingCode: shipments.trackingCode,
+      consignmentId: shipments.consignmentId,
+    })
+    .from(shipments)
+    .where(
+      and(
+        eq(shipments.tenantId, validTenantId),
+        eq(shipments.orderId, validOrderId),
+        sql`${shipments.status} NOT IN ('cancelled', 'dispatch_failed')`,
+      ),
+    )
+    .orderBy(desc(shipments.createdAt), desc(shipments.id))
+    .limit(1);
+
+  return {
+    orderId: row.orderId,
+    orderNumber: row.orderNumber,
+    customerName: row.customerName,
+    customerPhone: row.customerPhone,
+    totalPaisa: row.totalPaisa,
+    paymentMethod: row.paymentMethod as PaymentMethod,
+    paymentStatus: row.paymentStatus as PaymentStatus,
+    orderStatus: row.orderStatus as OrderStatus,
+    storeDisplayName: row.storeDisplayName ?? "Haatghor",
+    activeShipment: activeShipment
+      ? {
+          id: activeShipment.id,
+          status: activeShipment.status as ShipmentStatus,
+          trackingCode: activeShipment.trackingCode,
+          consignmentId: activeShipment.consignmentId,
+        }
+      : null,
   };
 }
 
@@ -567,6 +661,20 @@ export async function transitionMerchantOrder(
 
   if (!event) {
     throw new Error("Failed to append order event.");
+  }
+
+  if (input.action === "verify_mfs") {
+    await enqueueOutboxEvent(tx, validTenantId, {
+      eventType: "notification.order.payment_verified",
+      dedupeKey: buildPaymentVerifiedNotificationDedupeKey(validOrderId),
+      payload: { orderId: validOrderId },
+    });
+  } else if (input.action === "reject_mfs") {
+    await enqueueOutboxEvent(tx, validTenantId, {
+      eventType: "notification.order.payment_rejected",
+      dedupeKey: buildPaymentRejectedNotificationDedupeKey(validOrderId),
+      payload: { orderId: validOrderId },
+    });
   }
 
   return {

@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AppError,
+  buildOrderPlacedNotificationDedupeKey,
   BYOG_RESERVATION_TTL_MINUTES,
   byogCheckoutRequestSchema,
   cartQuoteRequestSchema,
@@ -42,6 +43,7 @@ import {
 import { withTenant } from "../tenant";
 import { decryptPaymentSecret } from "./crypto-vault";
 import { restockOrderInventoryAndCoupon } from "./fulfillment";
+import { enqueueOutboxEvent } from "./outbox";
 import {
   deriveReceiptToken,
   hashReceiptToken,
@@ -1147,6 +1149,14 @@ async function executeGuestOrderCheckout(
             totalPaisa: waterfall.totalPaisa,
           },
         });
+
+        if (paymentMethod === "cod" || paymentMethod === "manual_mfs") {
+          await enqueueOutboxEvent(tx, validTenantId, {
+            eventType: "notification.order.placed",
+            dedupeKey: buildOrderPlacedNotificationDedupeKey(insertedOrder.id),
+            payload: { orderId: insertedOrder.id },
+          });
+        }
 
         if (couponRow && waterfall.coupon.status === "applied") {
           const updatedCouponRows = await tx

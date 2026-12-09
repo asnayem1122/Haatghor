@@ -76,12 +76,13 @@ function isAllowedApiHostPath(pathname: string): boolean {
   );
 }
 
-function getInternalRewriteOrigin(request: NextRequest): string {
-  const protoHeader = request.headers.get("x-forwarded-proto");
-  const protocol = protoHeader?.includes("https") ? "https" : "http";
-  const hostname = process.env.HOSTNAME || "localhost";
-  const port = process.env.PORT || "3000";
-  return `${protocol}://${hostname}:${port}`;
+export function getInternalRewriteOrigin(
+  port: string = process.env.PORT || "3000",
+): string {
+  const rawHostname = process.env.HOSTNAME?.trim() || "localhost";
+  const hostname = rawHostname === "0.0.0.0" ? "127.0.0.1" : rawHostname;
+  const resolvedPort = port.trim() || "3000";
+  return `http://${hostname}:${resolvedPort}`;
 }
 
 function internalRewrite(
@@ -89,7 +90,7 @@ function internalRewrite(
   internalPrefix: string,
   init?: {
     status?: number;
-    headers?: HeadersInit;
+    headers?: Record<string, string>;
     request?: { headers: Headers };
     preservePath?: boolean;
   },
@@ -106,7 +107,7 @@ function internalRewrite(
   // treating multi-tenant Host headers as external HTTP proxy rewrites.
   const destinationUrl = new URL(
     internalPath,
-    getInternalRewriteOrigin(request),
+    getInternalRewriteOrigin(),
   );
 
   return NextResponse.rewrite(destinationUrl, {

@@ -1,0 +1,161 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-haatghor}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-haatghor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    image: node:26-bookworm-slim
+    restart: "no"
+    working_dir: /app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_MIGRATOR_URL: ${DATABASE_MIGRATOR_URL:?DATABASE_MIGRATOR_URL is required}
+    command:
+      [
+        "sh",
+        "-c",
+        "npm install -g pnpm@12 && pnpm install --frozen-lockfile && pnpm --filter @haatghor/db db:migrate",
+      ]
+
+  valkey-cache:
+    image: valkey/valkey:9.2-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valkey-queue:
+    image: valkey/valkey:9.2-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - valkey_queue_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      valkey-cache:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      ROOT_DOMAIN: ${ROOT_DOMAIN:?ROOT_DOMAIN is required}
+      TRUST_PROXY_HEADERS: "true"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      VALKEY_URL: redis://valkey-cache:6379
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
+      RECEIPT_TOKEN_SECRET: ${RECEIPT_TOKEN_SECRET:?RECEIPT_TOKEN_SECRET is required}
+      INTERNAL_REVALIDATE_SECRET: ${INTERNAL_REVALIDATE_SECRET:?INTERNAL_REVALIDATE_SECRET is required}
+      INTERNAL_TLS_ASK_SECRET: ${INTERNAL_TLS_ASK_SECRET:?INTERNAL_TLS_ASK_SECRET is required}
+      COURIER_ENCRYPTION_KEY: ${COURIER_ENCRYPTION_KEY:?COURIER_ENCRYPTION_KEY is required}
+      PAYMENT_ENCRYPTION_KEY: ${PAYMENT_ENCRYPTION_KEY:?PAYMENT_ENCRYPTION_KEY is required}
+      STEADFAST_API_BASE_URL: ${STEADFAST_API_BASE_URL:-https://portal.packzy.com/api/v1}
+      SSLCOMMERZ_API_BASE_URL: ${SSLCOMMERZ_API_BASE_URL:-}
+      CUSTOM_DOMAIN_CNAME_TARGET: ${CUSTOM_DOMAIN_CNAME_TARGET:?CUSTOM_DOMAIN_CNAME_TARGET is required}
+      S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET is required}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:?S3_PUBLIC_BASE_URL is required}
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      valkey-cache:
+        condition: service_healthy
+      valkey-queue:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      WORKER_HOST: 0.0.0.0
+      WORKER_PORT: 3001
+      ROOT_DOMAIN: ${ROOT_DOMAIN:?ROOT_DOMAIN is required}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
+      WEB_INTERNAL_ORIGIN: http://web:3000
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      VALKEY_URL: redis://valkey-cache:6379
+      VALKEY_QUEUE_URL: redis://valkey-queue:6379
+      INTERNAL_REVALIDATE_SECRET: ${INTERNAL_REVALIDATE_SECRET:?INTERNAL_REVALIDATE_SECRET is required}
+      PAYMENT_ENCRYPTION_KEY: ${PAYMENT_ENCRYPTION_KEY:?PAYMENT_ENCRYPTION_KEY is required}
+      SSLCOMMERZ_API_BASE_URL: ${SSLCOMMERZ_API_BASE_URL:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:?S3_BUCKET is required}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:?S3_PUBLIC_BASE_URL is required}
+      SMS_ENABLED: ${SMS_ENABLED:-false}
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+      SMS_API_BASE_URL: ${SMS_API_BASE_URL:-https://smsplus.sslwireless.com}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      SMS_SENDER_ID: ${SMS_SENDER_ID:-}
+      EMAIL_API_BASE_URL: ${EMAIL_API_BASE_URL:-https://api.resend.com}
+      EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      OUTBOX_COMPLETED_RETENTION_DAYS: ${OUTBOX_COMPLETED_RETENTION_DAYS:-7}
+      OUTBOX_DEAD_LETTER_RETENTION_DAYS: ${OUTBOX_DEAD_LETTER_RETENTION_DAYS:-30}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      ROOT_DOMAIN: ${ROOT_DOMAIN:?ROOT_DOMAIN is required}
+      INTERNAL_TLS_ASK_SECRET: ${INTERNAL_TLS_ASK_SECRET:?INTERNAL_TLS_ASK_SECRET is required}
+
+volumes:
+  postgres_data:
+  valkey_queue_data:
+  caddy_data:
+  caddy_config:

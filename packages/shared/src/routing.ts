@@ -4,6 +4,33 @@ export function buildHostCacheKey(normalizedHostname: string): string {
   return `${HOST_CACHE_KEY_PREFIX}${normalizedHostname.trim().toLowerCase()}`;
 }
 
+export type BetterAuthBaseUrlEnv = Record<string, string | undefined>;
+
+/**
+ * Resolves the canonical Better Auth origin (`app.<ROOT_DOMAIN>` or `BETTER_AUTH_URL`
+ * without a trailing slash). Accepts either `(rootDomain?, envUrl?)` or an env object.
+ */
+export function getBetterAuthBaseUrl(
+  rootDomainOrEnv?: string | BetterAuthBaseUrlEnv,
+  envUrl?: string,
+): string {
+  if (typeof rootDomainOrEnv === "object") {
+    const configured = rootDomainOrEnv.BETTER_AUTH_URL?.trim();
+    if (configured) {
+      return configured.replace(/\/+$/, "");
+    }
+    const rootDomain = rootDomainOrEnv.ROOT_DOMAIN?.trim() || "localhost:3000";
+    return `http://app.${rootDomain}`;
+  }
+
+  const configured = envUrl?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  const rootDomain = rootDomainOrEnv?.trim() || "localhost:3000";
+  return `http://app.${rootDomain}`;
+}
+
 export const RESERVED_SUBDOMAIN_LIST = [
   "www",
   "app",

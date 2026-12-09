@@ -25,6 +25,7 @@ export const productMedia = pgTable(
     productId: uuid("product_id").notNull(),
     variantId: uuid("variant_id"),
     storageKey: text("storage_key").notNull(),
+    mediaStatus: text("media_status").notNull().default("raw"),
     altText: text("alt_text").notNull().default(""),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
@@ -46,6 +47,10 @@ export const productMedia = pgTable(
       sql`${t.storageKey} ~ ('^tenants/' || ${t.tenantId}::text || '/products/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|jpeg|png|webp|avif)$')`,
     ),
     check("product_media_sort_order_check", sql`${t.sortOrder} >= 0`),
+    check(
+      "product_media_media_status_check",
+      sql`${t.mediaStatus} IN ('raw', 'optimized', 'failed')`,
+    ),
     ...createTenantRlsPolicies("product_media", t.tenantId),
   ],
 ).enableRLS();

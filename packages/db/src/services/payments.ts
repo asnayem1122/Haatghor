@@ -3,6 +3,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   AppError,
+  buildLatePaymentNotificationDedupeKey,
+  buildOrderPlacedNotificationDedupeKey,
   gatewayConfigUpsertSchema,
   type GatewayConfigUpsertInput,
   type GatewayProvider,
@@ -21,7 +23,7 @@ import {
   getSecretLast4,
 } from "./crypto-vault";
 import { restockOrderInventoryAndCoupon } from "./fulfillment";
-import { completeOutboxEvent } from "./outbox";
+import { completeOutboxEvent, enqueueOutboxEvent } from "./outbox";
 
 const uuidSchema = z.string().uuid();
 
@@ -482,6 +484,12 @@ export async function applySslCommerzValidation(
       },
     });
 
+    await enqueueOutboxEvent(tx, validTenantId, {
+      eventType: "notification.order.placed",
+      dedupeKey: buildOrderPlacedNotificationDedupeKey(lockedOrder.id),
+      payload: { orderId: lockedOrder.id },
+    });
+
     await completeOutboxIfNeeded();
     return { outcome: "paid", order: updatedOrder };
   }
@@ -521,6 +529,12 @@ export async function applySslCommerzValidation(
         amountPaisa: input.validatedAmountPaisa,
         ...(input.rawMetadata ?? {}),
       },
+    });
+
+    await enqueueOutboxEvent(tx, validTenantId, {
+      eventType: "notification.order.late_payment_flagged",
+      dedupeKey: buildLatePaymentNotificationDedupeKey(lockedOrder.id),
+      payload: { orderId: lockedOrder.id },
     });
 
     await completeOutboxIfNeeded();

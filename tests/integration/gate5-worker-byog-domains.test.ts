@@ -404,7 +404,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       format: "esm",
       bundle: true,
       conditions: ["react-server"],
-      external: ["pg", "ioredis", "bullmq"],
+      external: ["pg", "ioredis", "bullmq", "sharp", "@aws-sdk/*"],
       outfile: resolve(workerDir, "dist/index.js"),
     });
 

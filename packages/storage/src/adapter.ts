@@ -27,6 +27,35 @@ export interface HeadObjectResult {
   contentType: string | null;
 }
 
+export interface PutObjectRequest {
+  key: string;
+  body: Uint8Array;
+  contentType: string;
+  cacheControl?: string | undefined;
+}
+
+export type GetObjectOptions = number | { maxBytes?: number | undefined };
+
+export class StorageObjectTooLargeError extends Error {
+  readonly key: string;
+  readonly maxBytes: number;
+  readonly actualBytes?: number;
+
+  constructor(key: string, maxBytes: number, actualBytes?: number) {
+    super(
+      `Storage object "${key}" exceeds max allowed size of ${String(maxBytes)} bytes` +
+        (actualBytes !== undefined ? ` (got ${String(actualBytes)} bytes)` : "") +
+        ".",
+    );
+    this.name = "StorageObjectTooLargeError";
+    this.key = key;
+    this.maxBytes = maxBytes;
+    if (actualBytes !== undefined) {
+      this.actualBytes = actualBytes;
+    }
+  }
+}
+
 export interface StorageAdapter {
   createPresignedUploadUrl(req: PresignedUploadRequest): Promise<string>;
   headObject(key: string): Promise<HeadObjectResult | null>;
@@ -35,6 +64,8 @@ export interface StorageAdapter {
     startByte: number,
     endByte: number,
   ): Promise<Uint8Array>;
+  getObject(key: string, options?: GetObjectOptions): Promise<Uint8Array | null>;
+  putObject(req: PutObjectRequest): Promise<void>;
   deleteObject(key: string): Promise<void>;
   getPublicUrl(key: string): string;
 }
@@ -50,6 +81,60 @@ const s3ConfigSchema = z.object({
 });
 
 export type S3StorageConfig = z.infer<typeof s3ConfigSchema>;
+
+const S3_COMMAND_TIMEOUT_MS = 15_000;
+
+function resolveMaxBytes(options?: GetObjectOptions): number {
+  const maxBytes =
+    typeof options === "number"
+      ? options
+      : (options?.maxBytes ?? MAX_MEDIA_UPLOAD_BYTES);
+  if (!Number.isInteger(maxBytes) || maxBytes <= 0) {
+    throw new RangeError(
+      `Invalid maxBytes (${String(maxBytes)}): expected a positive integer.`,
+    );
+  }
+  return maxBytes;
+}
+
+export async function readStreamWithByteCap(
+  stream: ReadableStream<Uint8Array> | ReadableStream<unknown>,
+  key: string,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const validMaxBytes = resolveMaxBytes(maxBytes);
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!(value instanceof Uint8Array)) {
+        throw new TypeError("Expected Uint8Array chunk from storage stream.");
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > validMaxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new StorageObjectTooLargeError(key, validMaxBytes, totalBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
 
 function isS3NotFoundError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
@@ -121,6 +206,7 @@ export class S3StorageAdapter implements StorageAdapter {
           Bucket: this.bucket,
           Key: key,
         }),
+        { abortSignal: AbortSignal.timeout(S3_COMMAND_TIMEOUT_MS) },
       );
       return {
         contentLength: response.ContentLength ?? 0,
@@ -145,6 +231,7 @@ export class S3StorageAdapter implements StorageAdapter {
         Key: key,
         Range: `bytes=${String(startByte)}-${String(endByte)}`,
       }),
+      { abortSignal: AbortSignal.timeout(S3_COMMAND_TIMEOUT_MS) },
     );
 
     if (!response.Body) {
@@ -154,13 +241,83 @@ export class S3StorageAdapter implements StorageAdapter {
     return response.Body.transformToByteArray();
   }
 
-  async deleteObject(key: string): Promise<void> {
+  async getObject(
+    key: string,
+    options?: GetObjectOptions,
+  ): Promise<Uint8Array | null> {
+    const maxBytes = resolveMaxBytes(options);
+
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+        }),
+        { abortSignal: AbortSignal.timeout(S3_COMMAND_TIMEOUT_MS) },
+      );
+
+      if (
+        typeof response.ContentLength === "number" &&
+        response.ContentLength > maxBytes
+      ) {
+        if (response.Body) {
+          await response.Body.transformToWebStream()
+            .cancel()
+            .catch(() => undefined);
+        }
+        throw new StorageObjectTooLargeError(
+          key,
+          maxBytes,
+          response.ContentLength,
+        );
+      }
+
+      if (!response.Body) {
+        return new Uint8Array(0);
+      }
+
+      const webStream =
+        response.Body.transformToWebStream() as ReadableStream<unknown>;
+      return await readStreamWithByteCap(webStream, key, maxBytes);
+    } catch (error: unknown) {
+      if (isS3NotFoundError(error)) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async putObject(req: PutObjectRequest): Promise<void> {
     await this.client.send(
-      new DeleteObjectCommand({
+      new PutObjectCommand({
         Bucket: this.bucket,
-        Key: key,
+        Key: req.key,
+        Body: req.body,
+        ContentType: req.contentType,
+        ContentLength: req.body.byteLength,
+        ...(req.cacheControl !== undefined
+          ? { CacheControl: req.cacheControl }
+          : {}),
       }),
+      { abortSignal: AbortSignal.timeout(S3_COMMAND_TIMEOUT_MS) },
     );
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+        }),
+        { abortSignal: AbortSignal.timeout(S3_COMMAND_TIMEOUT_MS) },
+      );
+    } catch (error: unknown) {
+      if (isS3NotFoundError(error)) {
+        return;
+      }
+      throw error;
+    }
   }
 
   getPublicUrl(key: string): string {

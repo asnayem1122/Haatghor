@@ -4,21 +4,27 @@ import { Queue, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { getDefaultDbPool } from "@haatghor/db";
 import type { ClaimedOutboxEvent } from "@haatghor/db/service";
+import { loadWorkerEnv } from "./env";
 import {
   executeClaimedOutboxEvent,
   OUTBOX_MAX_CONCURRENCY,
-  OUTBOX_POLL_INTERVAL_MS,
+  OUTBOX_MEDIA_MAX_CONCURRENCY,
+  OUTBOX_MEDIA_QUEUE_NAME,
   OUTBOX_QUEUE_NAME,
   pollOutboxAndDispatch,
 } from "./handlers/outbox";
 import {
-  REAPER_INTERVAL_MS,
   REAPER_QUEUE_NAME,
   REAPER_SCHEDULER_ID,
   runReservationReaperTick,
 } from "./handlers/reaper";
+import {
+  RETENTION_SCHEDULER_ID,
+  runOutboxRetentionTick,
+} from "./handlers/retention";
 import { createWorkerHealthServer } from "./health";
-import { logError, logInfo } from "./logger";
+import { logError, logInfo, logWarn } from "./logger";
+import { createWorkerMetricsRegistry } from "./metrics";
 
 export const BULLMQ_PREFIX = "haatghor:bull";
 export const HEALTH_QUEUE_NAME = "haatghor-health";
@@ -68,17 +74,34 @@ export function createCacheRedisConnection(valkeyUrl: string): Redis {
   });
 }
 
+async function warnIfQueueEvictionEnabled(queueRedis: Redis): Promise<void> {
+  try {
+    const configResult = await queueRedis.config("GET", "maxmemory-policy");
+    if (Array.isArray(configResult) && configResult.length >= 2) {
+      const policy = String(configResult[1] ?? "");
+      if (policy && policy !== "noeviction") {
+        logWarn("queue_valkey_eviction_policy_warning", {
+          maxmemoryPolicy: policy,
+          expected: "noeviction",
+        });
+      }
+    }
+  } catch (error: unknown) {
+    logWarn("queue_valkey_eviction_policy_check_skipped", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export async function startWorker(): Promise<void> {
   loadEnvFallback(resolve(process.cwd(), ".env.local"));
   loadEnvFallback(resolve(process.cwd(), "../../.env.local"));
 
-  const valkeyCacheUrl = process.env.VALKEY_URL ?? "redis://localhost:6379";
-  const valkeyQueueUrl =
-    process.env.VALKEY_QUEUE_URL?.trim() || valkeyCacheUrl;
-  const workerPort = Number.parseInt(process.env.WORKER_PORT ?? "3001", 10);
+  const runtimeEnv = loadWorkerEnv();
+  const metricsRegistry = createWorkerMetricsRegistry();
 
-  const queueRedis = createQueueRedisConnection(valkeyQueueUrl);
-  const cacheRedis = createCacheRedisConnection(valkeyCacheUrl);
+  const queueRedis = createQueueRedisConnection(runtimeEnv.valkeyQueueUrl);
+  const cacheRedis = createCacheRedisConnection(runtimeEnv.valkeyCacheUrl);
 
   queueRedis.on("error", (err: Error) => {
     logError("queue_redis_error", { message: err.message });
@@ -87,7 +110,19 @@ export async function startWorker(): Promise<void> {
     logError("cache_redis_error", { message: err.message });
   });
 
+  await warnIfQueueEvictionEnabled(queueRedis);
+
   const outboxQueue = new Queue<ClaimedOutboxEvent>(OUTBOX_QUEUE_NAME, {
+    connection: queueRedis,
+    prefix: BULLMQ_PREFIX,
+    defaultJobOptions: {
+      attempts: 1,
+      removeOnComplete: true,
+      removeOnFail: true,
+    },
+  });
+
+  const mediaQueue = new Queue<ClaimedOutboxEvent>(OUTBOX_MEDIA_QUEUE_NAME, {
     connection: queueRedis,
     prefix: BULLMQ_PREFIX,
     defaultJobOptions: {
@@ -113,7 +148,11 @@ export async function startWorker(): Promise<void> {
   const outboxWorker = new Worker<ClaimedOutboxEvent>(
     OUTBOX_QUEUE_NAME,
     async (job: Job<ClaimedOutboxEvent>) => {
-      await executeClaimedOutboxEvent(job.data, { cacheRedis });
+      await executeClaimedOutboxEvent(job.data, {
+        cacheRedis,
+        env: runtimeEnv,
+        metrics: metricsRegistry,
+      });
     },
     {
       connection: queueRedis,
@@ -122,10 +161,34 @@ export async function startWorker(): Promise<void> {
     },
   );
 
+  const mediaWorker = new Worker<ClaimedOutboxEvent>(
+    OUTBOX_MEDIA_QUEUE_NAME,
+    async (job: Job<ClaimedOutboxEvent>) => {
+      await executeClaimedOutboxEvent(job.data, {
+        cacheRedis,
+        env: runtimeEnv,
+        metrics: metricsRegistry,
+      });
+    },
+    {
+      connection: queueRedis,
+      prefix: BULLMQ_PREFIX,
+      concurrency: OUTBOX_MEDIA_MAX_CONCURRENCY,
+    },
+  );
+
   const reaperWorker = new Worker(
     REAPER_QUEUE_NAME,
-    async () => {
-      await runReservationReaperTick();
+    async (job: Job) => {
+      if (job.name === RETENTION_SCHEDULER_ID) {
+        await runOutboxRetentionTick({
+          completedDays: runtimeEnv.completedRetentionDays,
+          deadLetterDays: runtimeEnv.deadLetterRetentionDays,
+          metrics: metricsRegistry,
+        });
+        return;
+      }
+      await runReservationReaperTick(undefined, metricsRegistry);
     },
     {
       connection: queueRedis,
@@ -141,18 +204,39 @@ export async function startWorker(): Promise<void> {
     });
   });
 
+  mediaWorker.on("failed", (job, error) => {
+    logError("media_worker_job_failed", {
+      jobId: job?.id ?? null,
+      message: error.message,
+    });
+  });
+
   reaperWorker.on("failed", (job, error) => {
     logError("reaper_worker_job_failed", {
       jobId: job?.id ?? null,
+      jobName: job?.name ?? null,
       message: error.message,
     });
   });
 
   await reaperQueue.upsertJobScheduler(
     REAPER_SCHEDULER_ID,
-    { every: REAPER_INTERVAL_MS },
+    { every: runtimeEnv.reaperIntervalMs },
     {
       name: REAPER_SCHEDULER_ID,
+      opts: {
+        attempts: 1,
+        removeOnComplete: true,
+        removeOnFail: true,
+      },
+    },
+  );
+
+  await reaperQueue.upsertJobScheduler(
+    RETENTION_SCHEDULER_ID,
+    { every: runtimeEnv.retentionIntervalMs },
+    {
+      name: RETENTION_SCHEDULER_ID,
       opts: {
         attempts: 1,
         removeOnComplete: true,
@@ -170,7 +254,10 @@ export async function startWorker(): Promise<void> {
     }
     pollInFlight = true;
     try {
-      await pollOutboxAndDispatch(outboxQueue);
+      await pollOutboxAndDispatch(outboxQueue, mediaQueue, {
+        outboxLeaseSeconds: runtimeEnv.outboxLeaseSeconds,
+        mediaLeaseSeconds: runtimeEnv.outboxMediaLeaseSeconds,
+      });
     } catch (error: unknown) {
       logError("outbox_poll_error", {
         message: error instanceof Error ? error.message : String(error),
@@ -182,26 +269,34 @@ export async function startWorker(): Promise<void> {
 
   const pollTimer = setInterval(() => {
     void runPollTick();
-  }, OUTBOX_POLL_INTERVAL_MS);
+  }, runtimeEnv.outboxPollIntervalMs);
 
   const healthServer = createWorkerHealthServer({
     queueRedis,
+    cacheRedis,
+    outboxQueue,
+    mediaQueue,
     isWorkerActive: () => workerActive && !shuttingDown,
+    metricsRegistry,
   });
 
   await new Promise<void>((resolveListen, rejectListen) => {
     healthServer.once("error", rejectListen);
-    healthServer.listen(workerPort, "127.0.0.1", () => {
+    healthServer.listen(runtimeEnv.workerPort, runtimeEnv.workerHost, () => {
       healthServer.off("error", rejectListen);
       resolveListen();
     });
   });
 
   logInfo("worker_started", {
-    port: workerPort,
+    host: runtimeEnv.workerHost,
+    port: runtimeEnv.workerPort,
     outboxQueue: OUTBOX_QUEUE_NAME,
+    mediaQueue: OUTBOX_MEDIA_QUEUE_NAME,
     reaperQueue: REAPER_QUEUE_NAME,
     prefix: BULLMQ_PREFIX,
+    smsEnabled: runtimeEnv.smsEnabled,
+    emailEnabled: runtimeEnv.emailEnabled,
   });
 
   void runPollTick();
@@ -217,8 +312,10 @@ export async function startWorker(): Promise<void> {
     clearInterval(pollTimer);
 
     await outboxWorker.close();
+    await mediaWorker.close();
     await reaperWorker.close();
     await outboxQueue.close();
+    await mediaQueue.close();
     await reaperQueue.close();
 
     await new Promise<void>((resolveClose) => {

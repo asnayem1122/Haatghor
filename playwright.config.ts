@@ -70,6 +70,22 @@ const internalTlsAskSecret =
   process.env.INTERNAL_TLS_ASK_SECRET ??
   "ci-test-tls-ask-secret-0123456789abcdef";
 
+const internalRevalidateSecret =
+  process.env.INTERNAL_REVALIDATE_SECRET ??
+  "ci-test-revalidate-secret-0123456789";
+
+const betterAuthUrl =
+  process.env.BETTER_AUTH_URL ?? "http://app.localhost:3000";
+
+const s3Endpoint = process.env.S3_ENDPOINT ?? "http://localhost:9000";
+const s3Region = process.env.S3_REGION ?? "us-east-1";
+const s3Bucket = process.env.S3_BUCKET ?? "haatghor-media";
+const s3AccessKey = process.env.S3_ACCESS_KEY ?? "haatghor_minio";
+const s3SecretKey = process.env.S3_SECRET_KEY ?? "haatghor_minio_dev_secret";
+const s3ForcePathStyle = process.env.S3_FORCE_PATH_STYLE ?? "true";
+const s3PublicBaseUrl =
+  process.env.S3_PUBLIC_BASE_URL ?? "http://localhost:9000/haatghor-media";
+
 const valkeyUrl = process.env.VALKEY_URL ?? "redis://127.0.0.1:6379";
 const valkeyQueueUrl = process.env.VALKEY_QUEUE_URL ?? valkeyUrl;
 
@@ -151,6 +167,19 @@ export default defineConfig({
       },
     },
     {
+      command: "node tests/e2e/notifications-stub.mjs",
+      cwd: repoRoot,
+      url: "http://127.0.0.1:4030/health",
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        NOTIFICATIONS_STUB_PORT: "4030",
+      },
+    },
+    {
       command: "pnpm --filter @haatghor/worker build && pnpm --filter @haatghor/worker start",
       cwd: repoRoot,
       url: "http://127.0.0.1:3001/readyz",
@@ -166,9 +195,32 @@ export default defineConfig({
         VALKEY_QUEUE_URL: valkeyQueueUrl,
         PAYMENT_ENCRYPTION_KEY: paymentEncryptionKey,
         SSLCOMMERZ_API_BASE_URL: sslcommerzApiBaseUrl,
+        WORKER_HOST: "127.0.0.1",
         WORKER_PORT: "3001",
         WORKER_REAPER_INTERVAL_MS: "2000",
         WORKER_OUTBOX_POLL_INTERVAL_MS: "1000",
+        ROOT_DOMAIN: "localhost:3000",
+        BETTER_AUTH_URL: betterAuthUrl,
+        WEB_INTERNAL_ORIGIN: "http://127.0.0.1:3000",
+        INTERNAL_REVALIDATE_SECRET: internalRevalidateSecret,
+        SMS_ENABLED: process.env.SMS_ENABLED ?? "true",
+        EMAIL_ENABLED: process.env.EMAIL_ENABLED ?? "true",
+        SMS_API_BASE_URL:
+          process.env.SMS_API_BASE_URL ?? "http://127.0.0.1:4030",
+        SMS_API_KEY: process.env.SMS_API_KEY ?? "e2e-sms-api-key",
+        SMS_SENDER_ID: process.env.SMS_SENDER_ID ?? "HAATGHOR",
+        EMAIL_API_BASE_URL:
+          process.env.EMAIL_API_BASE_URL ?? "http://127.0.0.1:4030",
+        EMAIL_API_KEY: process.env.EMAIL_API_KEY ?? "e2e-email-api-key",
+        EMAIL_FROM:
+          process.env.EMAIL_FROM ?? "Haatghor <no-reply@haatghor.com.bd>",
+        S3_ENDPOINT: s3Endpoint,
+        S3_REGION: s3Region,
+        S3_BUCKET: s3Bucket,
+        S3_ACCESS_KEY: s3AccessKey,
+        S3_SECRET_KEY: s3SecretKey,
+        S3_FORCE_PATH_STYLE: s3ForcePathStyle,
+        S3_PUBLIC_BASE_URL: s3PublicBaseUrl,
       },
     },
     {
@@ -185,14 +237,18 @@ export default defineConfig({
         HOSTNAME: "localhost",
         PORT: "3000",
         ROOT_DOMAIN: "localhost:3000",
+        BETTER_AUTH_URL: betterAuthUrl,
         DATABASE_URL: testDatabaseUrl,
         VALKEY_URL: valkeyUrl,
-        S3_PUBLIC_BASE_URL:
-          process.env.S3_PUBLIC_BASE_URL ?? "http://localhost:9000/haatghor-media",
+        S3_ENDPOINT: s3Endpoint,
+        S3_REGION: s3Region,
+        S3_BUCKET: s3Bucket,
+        S3_ACCESS_KEY: s3AccessKey,
+        S3_SECRET_KEY: s3SecretKey,
+        S3_FORCE_PATH_STYLE: s3ForcePathStyle,
+        S3_PUBLIC_BASE_URL: s3PublicBaseUrl,
         RECEIPT_TOKEN_SECRET: receiptTokenSecret,
-        INTERNAL_REVALIDATE_SECRET:
-          process.env.INTERNAL_REVALIDATE_SECRET ??
-          "ci-test-revalidate-secret-0123456789",
+        INTERNAL_REVALIDATE_SECRET: internalRevalidateSecret,
         INTERNAL_TLS_ASK_SECRET: internalTlsAskSecret,
         COURIER_ENCRYPTION_KEY: courierEncryptionKey,
         PAYMENT_ENCRYPTION_KEY: paymentEncryptionKey,

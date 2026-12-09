@@ -24,6 +24,18 @@ export function normalizeBdPhone(raw: string): string {
   return compact.replace(/^\+?88(?=01)/, "");
 }
 
+/**
+ * Normalizes a Bangladesh mobile number into 13-digit `8801XXXXXXXXX` MSISDN format,
+ * returning `null` if the input does not match `BD_PHONE_REGEX`.
+ */
+export function normalizeBdMsisdnTo880(raw: string): string | null {
+  const normalized = normalizeBdPhone(raw);
+  if (!BD_PHONE_REGEX.test(normalized)) {
+    return null;
+  }
+  return `88${normalized}`;
+}
+
 export const bdPhoneSchema = z
   .string()
   .transform((val) => normalizeBdPhone(val))

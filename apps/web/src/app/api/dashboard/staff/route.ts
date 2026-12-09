@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { getBetterAuthBaseUrl } from "@haatghor/shared";
 import { getAuth } from "@/lib/auth";
 import {
   handleDashboardError,
@@ -13,15 +14,6 @@ const inviteStaffSchema = z.object({
   email: z.string().trim().email(),
   role: z.enum(["manager", "packer"]),
 });
-
-function getAppBaseUrl(): string {
-  const configured = process.env.BETTER_AUTH_URL?.trim();
-  if (configured) {
-    return configured.replace(/\/+$/, "");
-  }
-  const rootDomain = process.env.ROOT_DOMAIN?.trim() || "localhost:3000";
-  return `http://app.${rootDomain}`;
-}
 
 export async function GET() {
   try {
@@ -58,7 +50,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const inviteUrl = `${getAppBaseUrl()}/invite/${invitation.id}`;
+    const inviteUrl = `${getBetterAuthBaseUrl(process.env)}/invite/${invitation.id}`;
     return noStoreJson(
       {
         invitationId: invitation.id,

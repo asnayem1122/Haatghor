@@ -385,22 +385,30 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
     );
     await waitForHttpReady(dnsHttpPort, "/health", dnsStubChild);
 
-    await runCommand(
-      process.execPath,
-      [
-        resolve(repoRoot, "node_modules/esbuild/bin/esbuild"),
-        "src/index.ts",
-        "--platform=node",
-        "--format=esm",
-        "--bundle",
-        "--conditions=react-server",
-        "--external:pg",
-        "--external:ioredis",
-        "--external:bullmq",
-        "--outfile=dist/index.js",
-      ],
-      workerDir,
-    );
+    const workerEsbuildBin = resolve(workerDir, "node_modules/esbuild/bin/esbuild");
+    const workerBundlePath = resolve(workerDir, "dist/index.js");
+    if (existsSync(workerEsbuildBin)) {
+      await runCommand(
+        process.execPath,
+        [
+          workerEsbuildBin,
+          "src/index.ts",
+          "--platform=node",
+          "--format=esm",
+          "--bundle",
+          "--conditions=react-server",
+          "--external:pg",
+          "--external:ioredis",
+          "--external:bullmq",
+          "--outfile=dist/index.js",
+        ],
+        workerDir,
+      );
+    } else if (!existsSync(workerBundlePath)) {
+      throw new Error(
+        `Missing worker esbuild binary at ${workerEsbuildBin} and prebuilt bundle at ${workerBundlePath}.`,
+      );
+    }
 
     const nextBin = resolve(webDir, "node_modules/next/dist/bin/next");
     await runCommand(process.execPath, [nextBin, "build"], webDir);
@@ -876,6 +884,7 @@ describe("Gate 5 Integration: Worker Outbox/Reaper, BYOG Checkout/Return/IPN, Cu
       }),
     });
 
+    process.env.CUSTOM_DOMAIN_DNS_SERVERS = `127.0.0.1:${String(dnsUdpPort)}`;
     const verified = await verifyTenantDomain(kalamId, domain.id, {
       db: appDb,
       rootDomain: `localhost:${String(webPort)}`,

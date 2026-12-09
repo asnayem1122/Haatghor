@@ -445,7 +445,7 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
 
     expect(kalamCheckout.status).toBe(200);
     expect(kalamCheckout.body).toContain("01711000801");
-    expect(kalamCheckout.body).toContain("checkout-payment-sslcommerz");
+    expect(kalamCheckout.body).toContain('\\"sslcommerzEnabled\\":true');
     expect(kalamCheckout.body).not.toContain(`kalam_store_secret_${runSuffix}`);
     expect(kalamCheckout.body).not.toContain(`kalam_passwd_secret_${runSuffix}`);
     expect(kalamCheckout.body).not.toContain("01811000902");
@@ -453,7 +453,8 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
 
     expect(rodelaCheckout.status).toBe(200);
     expect(rodelaCheckout.body).toContain("01811000902");
-    expect(rodelaCheckout.body).not.toContain("checkout-payment-sslcommerz");
+    expect(rodelaCheckout.body).toContain('\\"sslcommerzEnabled\\":false');
+    expect(rodelaCheckout.body).not.toContain('\\"sslcommerzEnabled\\":true');
     expect(rodelaCheckout.body).not.toContain("01711000801");
     expect(rodelaCheckout.body).not.toContain(`Kalam Bkash Ref ${runSuffix}`);
   });
@@ -479,7 +480,7 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
     });
     expect(beforeRevalidate.status).toBe(200);
     expect(beforeRevalidate.body).toContain("01711000801");
-    expect(beforeRevalidate.body).toContain("checkout-payment-sslcommerz");
+    expect(beforeRevalidate.body).toContain('\\"sslcommerzEnabled\\":true');
 
     const revalidateRes = await sendHttpRequest({
       port,
@@ -502,7 +503,8 @@ describe("DEC-ARCH-07 Payment Cache Isolation & Profile PII Exclusion", () => {
     });
     expect(afterRevalidate.status).toBe(200);
     expect(afterRevalidate.body).toContain("01711000888");
-    expect(afterRevalidate.body).not.toContain("checkout-payment-sslcommerz");
+    expect(afterRevalidate.body).toContain('\\"sslcommerzEnabled\\":false');
+    expect(afterRevalidate.body).not.toContain('\\"sslcommerzEnabled\\":true');
     expect(afterRevalidate.body).not.toContain("01811000902");
   });
 });

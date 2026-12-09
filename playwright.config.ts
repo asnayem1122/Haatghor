@@ -56,8 +56,22 @@ const courierEncryptionKey =
   process.env.COURIER_ENCRYPTION_KEY ??
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+const paymentEncryptionKey =
+  process.env.PAYMENT_ENCRYPTION_KEY ??
+  "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
 const steadfastApiBaseUrl =
   process.env.STEADFAST_API_BASE_URL ?? "http://127.0.0.1:4010/api/v1";
+
+const sslcommerzApiBaseUrl =
+  process.env.SSLCOMMERZ_API_BASE_URL ?? "http://127.0.0.1:4020";
+
+const internalTlsAskSecret =
+  process.env.INTERNAL_TLS_ASK_SECRET ??
+  "ci-test-tls-ask-secret-0123456789abcdef";
+
+const valkeyUrl = process.env.VALKEY_URL ?? "redis://127.0.0.1:6379";
+const valkeyQueueUrl = process.env.VALKEY_QUEUE_URL ?? valkeyUrl;
 
 const chromiumHostResolverArgs = [
   "--host-resolver-rules=MAP *.localhost 127.0.0.1, MAP localhost 127.0.0.1",
@@ -110,6 +124,54 @@ export default defineConfig({
       },
     },
     {
+      command: "node tests/e2e/sslcommerz-stub.mjs",
+      cwd: repoRoot,
+      url: "http://127.0.0.1:4020/health",
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        SSLCOMMERZ_STUB_PORT: "4020",
+      },
+    },
+    {
+      command: "node tests/e2e/dns-stub.mjs",
+      cwd: repoRoot,
+      url: "http://127.0.0.1:4021/health",
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        DNS_STUB_PORT: "5354",
+        DNS_STUB_HTTP_PORT: "4021",
+      },
+    },
+    {
+      command: "pnpm --filter @haatghor/worker build && pnpm --filter @haatghor/worker start",
+      cwd: repoRoot,
+      url: "http://127.0.0.1:3001/readyz",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        DATABASE_URL: testDatabaseUrl,
+        VALKEY_URL: valkeyUrl,
+        VALKEY_QUEUE_URL: valkeyQueueUrl,
+        PAYMENT_ENCRYPTION_KEY: paymentEncryptionKey,
+        SSLCOMMERZ_API_BASE_URL: sslcommerzApiBaseUrl,
+        WORKER_PORT: "3001",
+        WORKER_REAPER_INTERVAL_MS: "2000",
+        WORKER_OUTBOX_POLL_INTERVAL_MS: "1000",
+      },
+    },
+    {
       command: "node node_modules/next/dist/bin/next start -p 3000",
       cwd: resolve(repoRoot, "apps/web"),
       url: "http://127.0.0.1:3000/api/health",
@@ -124,15 +186,20 @@ export default defineConfig({
         PORT: "3000",
         ROOT_DOMAIN: "localhost:3000",
         DATABASE_URL: testDatabaseUrl,
-        VALKEY_URL: process.env.VALKEY_URL ?? "redis://127.0.0.1:6379",
+        VALKEY_URL: valkeyUrl,
         S3_PUBLIC_BASE_URL:
           process.env.S3_PUBLIC_BASE_URL ?? "http://localhost:9000/haatghor-media",
         RECEIPT_TOKEN_SECRET: receiptTokenSecret,
         INTERNAL_REVALIDATE_SECRET:
           process.env.INTERNAL_REVALIDATE_SECRET ??
           "ci-test-revalidate-secret-0123456789",
+        INTERNAL_TLS_ASK_SECRET: internalTlsAskSecret,
         COURIER_ENCRYPTION_KEY: courierEncryptionKey,
+        PAYMENT_ENCRYPTION_KEY: paymentEncryptionKey,
         STEADFAST_API_BASE_URL: steadfastApiBaseUrl,
+        SSLCOMMERZ_API_BASE_URL: sslcommerzApiBaseUrl,
+        CUSTOM_DOMAIN_DNS_SERVERS: "127.0.0.1:5354",
+        CUSTOM_DOMAIN_CNAME_TARGET: "shops.localhost",
       },
     },
   ],

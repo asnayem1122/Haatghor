@@ -1,3 +1,9 @@
+export const HOST_CACHE_KEY_PREFIX = "routing:host:";
+
+export function buildHostCacheKey(normalizedHostname: string): string {
+  return `${HOST_CACHE_KEY_PREFIX}${normalizedHostname.trim().toLowerCase()}`;
+}
+
 export const RESERVED_SUBDOMAIN_LIST = [
   "www",
   "app",
@@ -12,6 +18,8 @@ export const RESERVED_SUBDOMAIN_LIST = [
   "support",
   "billing",
   "webhooks",
+  "shops",
+  "cname",
   "hg-internal",
   "_dev",
 ] as const;
@@ -126,14 +134,26 @@ function parseRootDomain(rootDomain: string): {
   return { rootHostname, rootPort };
 }
 
+const RESERVED_LOCAL_TLDS: ReadonlySet<string> = new Set([
+  "localhost",
+  "local",
+  "internal",
+]);
+
 /**
  * Validates a normalized custom domain hostname according to DNS rules:
  * - <= 253 characters total
  * - At least two DNS labels (FQDN), no trailing dot
  * - Each label 1-63 chars `[a-z0-9-]` with no leading/trailing hyphen
- * - Not an IPv4/IPv6 literal and non-numeric TLD of at least 2 characters
+ * - Not an IPv4/IPv6 literal or port-bearing hostname
+ * - Non-numeric TLD of at least 2 characters, excluding local/reserved TLDs
+ *   (`.localhost`, `.local`, `.internal`)
+ * - When `rootDomain` is supplied, also rejects `<ROOT_DOMAIN>` and `*.<ROOT_DOMAIN>`
  */
-export function isValidCustomDomain(hostname: string): boolean {
+export function isValidCustomDomain(
+  hostname: string,
+  rootDomain?: string,
+): boolean {
   if (
     !hostname ||
     hostname.length > 253 ||
@@ -165,11 +185,38 @@ export function isValidCustomDomain(hostname: string): boolean {
   }
 
   const tld = labels[labels.length - 1];
-  if (!tld || tld.length < 2 || /^\d+$/.test(tld)) {
+  if (
+    !tld ||
+    tld.length < 2 ||
+    /^\d+$/.test(tld) ||
+    RESERVED_LOCAL_TLDS.has(tld)
+  ) {
     return false;
   }
 
+  if (rootDomain !== undefined) {
+    const { rootHostname } = parseRootDomain(rootDomain);
+    if (
+      hostname === rootHostname ||
+      hostname.endsWith(`.${rootHostname}`)
+    ) {
+      return false;
+    }
+  }
+
   return true;
+}
+
+/**
+ * Validates that a candidate custom domain is syntactically valid and eligible
+ * for tenant registration (rejects `<ROOT_DOMAIN>`, `*.<ROOT_DOMAIN>`, local TLDs,
+ * and port-bearing hostnames).
+ */
+export function isRegisterableCustomDomain(
+  hostname: string,
+  rootDomain: string,
+): boolean {
+  return isValidCustomDomain(hostname, rootDomain);
 }
 
 function isValidPortForRoot(port: string, rootPort: string | null): boolean {

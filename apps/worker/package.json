@@ -5,14 +5,22 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "esbuild src/index.ts --platform=node --format=esm --bundle --conditions=react-server --external:pg --external:ioredis --external:bullmq --outfile=dist/index.js",
+    "start": "node dist/index.js",
+    "dev": "pnpm build && pnpm start"
   },
   "dependencies": {
+    "@haatghor/db": "workspace:*",
+    "@haatghor/payments": "workspace:*",
     "@haatghor/shared": "workspace:*",
     "bullmq": "^5.65.1",
-    "ioredis": "^5.8.2"
+    "ioredis": "5.11.1",
+    "pg": "8.23.1",
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0"
+    "@types/node": "^22.10.0",
+    "@types/pg": "8.23.1",
+    "esbuild": "^0.25.12"
   }
 }

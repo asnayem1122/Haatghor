@@ -68,6 +68,13 @@ jobs:
       RECEIPT_TOKEN_SECRET: ci-test-receipt-token-secret-0123456789
       COURIER_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       STEADFAST_API_BASE_URL: http://127.0.0.1:4010/api/v1
+      PAYMENT_ENCRYPTION_KEY: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+      SSLCOMMERZ_API_BASE_URL: http://127.0.0.1:4020
+      INTERNAL_TLS_ASK_SECRET: ci-test-tls-ask-secret-0123456789abcdef
+      CUSTOM_DOMAIN_CNAME_TARGET: shops.localhost
+      CUSTOM_DOMAIN_DNS_SERVERS: "127.0.0.1:5354"
+      VALKEY_QUEUE_URL: redis://localhost:6379
+      WORKER_PORT: "3001"
 
     steps:
       - name: Checkout repository

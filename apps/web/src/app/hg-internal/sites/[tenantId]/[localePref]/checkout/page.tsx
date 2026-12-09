@@ -11,7 +11,7 @@ async function CheckoutPageContent({
 }) {
   const { tenantId, localePref } = await params;
   const ctx = await requireActiveStorefrontContext(tenantId, localePref);
-  const paymentConfigs = await getStorefrontPaymentConfigsCached(ctx.tenantId);
+  const paymentOptions = await getStorefrontPaymentConfigsCached(ctx.tenantId);
   const tokens = STOREFRONT_THEME_TOKENS[ctx.themePreset];
 
   return (
@@ -19,7 +19,8 @@ async function CheckoutPageContent({
       tenantId={ctx.tenantId}
       locale={ctx.effectiveLocale}
       headingClass={tokens.headingClass}
-      paymentConfigs={paymentConfigs}
+      paymentConfigs={paymentOptions.mfsConfigs}
+      sslcommerzEnabled={paymentOptions.sslcommerzEnabled}
     />
   );
 }

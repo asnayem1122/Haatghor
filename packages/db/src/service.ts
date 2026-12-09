@@ -50,6 +50,7 @@ export {
   getActiveStorefrontProductBySlug,
   getLiveProductVariantStock,
   getOrderReceiptByNumber,
+  getStorefrontPaymentOptions,
   listActiveStorefrontCatalog,
   listPublicTenantPaymentConfigs,
   searchActiveStorefrontCatalog,
@@ -57,13 +58,20 @@ export {
   type PublicTenantPaymentConfig,
   type StorefrontCatalogSummary,
   type StorefrontCategorySummary,
+  type StorefrontPaymentOptions,
   type StorefrontProductCard,
   type StorefrontProductDetail,
 } from "./services/storefront";
 export {
+  abortByogCheckoutInit,
+  finalizeByogCheckoutInit,
+  finalizeByogCheckoutInit as finalizeByogCheckoutSession,
+  placeGuestByogOrder,
   placeGuestCodOrder,
   placeGuestManualMfsOrder,
   quoteStorefrontCart,
+  type PlaceGuestByogOrderOptions,
+  type PlaceGuestByogOrderResult,
   type PlaceGuestCodOrderOptions,
   type PlaceGuestCodOrderResult,
   type QuotedCartLine,
@@ -72,7 +80,9 @@ export {
 } from "./services/checkout";
 export {
   decryptCourierSecret,
+  decryptPaymentSecret,
   encryptCourierSecret,
+  encryptPaymentSecret,
   getSecretLast4,
   hashWebhookSecret,
 } from "./services/crypto-vault";
@@ -103,3 +113,42 @@ export {
   type CourierSyncContext,
   type MaskedCourierConfig,
 } from "./services/courier";
+export {
+  claimPendingOutboxEvents,
+  completeOutboxEvent,
+  computeOutboxRetryDelaySeconds,
+  enqueueOutboxEvent,
+  rescheduleOrDeadLetterOutboxEvent,
+  type ClaimedOutboxEvent,
+  type EnqueueOutboxEventInput,
+} from "./services/outbox";
+export {
+  applyByogCancellationOrFailure,
+  applySslCommerzValidation,
+  applySslCommerzValidation as applyByogValidationSuccess,
+  expireByogReservation,
+  findExpiredByogReservations,
+  getDecryptedTenantGatewayConfig,
+  getOrderForByogReturnOrIpn,
+  getTenantGatewayConfigMasked,
+  hasActiveTenantGatewayConfig,
+  upsertTenantGatewayConfig,
+  type ApplySslCommerzValidationInput,
+  type ApplySslCommerzValidationResult,
+  type DecryptedGatewayConfig,
+  type MaskedGatewayConfig,
+} from "./services/payments";
+export {
+  createDefaultDnsResolver,
+  createPendingDomain,
+  deleteTenantDomain,
+  getDomainForVerification,
+  listTenantDomains,
+  markDomainVerified,
+  MAX_UNVERIFIED_DOMAINS_PER_TENANT,
+  parseDnsServersEnv,
+  recordDomainCheckError,
+  resolveExpectedCnameTarget,
+  verifyTenantDomain,
+  type DnsResolver,
+} from "./services/domains";

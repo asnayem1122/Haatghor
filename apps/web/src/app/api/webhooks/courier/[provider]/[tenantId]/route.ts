@@ -6,6 +6,7 @@ import {
   getCourierWebhookAuthConfig,
 } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
+import { readBoundedBodyText } from "@/lib/request-helpers";
 
 const MAX_WEBHOOK_BODY_BYTES = 65_536;
 const uuidSchema = z.string().uuid();
@@ -36,46 +37,6 @@ function hasNonEmptyBearerAuth(header: string | null): boolean {
     return false;
   }
   return /^Bearer\s+\S+$/i.test(header.trim());
-}
-
-async function readBoundedBodyText(
-  request: NextRequest,
-  maxBytes: number,
-): Promise<{ ok: true; text: string } | { ok: false }> {
-  const rawContentLength = request.headers.get("content-length");
-  if (rawContentLength !== null) {
-    const declaredBytes = Number(rawContentLength);
-    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
-      return { ok: false };
-    }
-  }
-
-  if (!request.body) {
-    const text = await request.text();
-    if (Buffer.byteLength(text, "utf8") > maxBytes) {
-      return { ok: false };
-    }
-    return { ok: true, text };
-  }
-
-  const reader = request.body.getReader();
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-
-  for (;;) {
-    const chunkResult = await reader.read();
-    if (chunkResult.done) {
-      break;
-    }
-    totalBytes += chunkResult.value.byteLength;
-    if (totalBytes > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      return { ok: false };
-    }
-    chunks.push(Buffer.from(chunkResult.value));
-  }
-
-  return { ok: true, text: Buffer.concat(chunks).toString("utf8") };
 }
 
 export async function POST(

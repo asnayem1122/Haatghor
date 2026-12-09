@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
       orderStatus: params.get("orderStatus") || undefined,
       paymentStatus: params.get("paymentStatus") || undefined,
       paymentMethod: params.get("paymentMethod") || undefined,
+      latePaymentOnly: params.get("latePaymentOnly") || undefined,
       q: params.get("q") ?? undefined,
       limit: params.get("limit") ?? undefined,
       cursor: params.get("cursor") || undefined,

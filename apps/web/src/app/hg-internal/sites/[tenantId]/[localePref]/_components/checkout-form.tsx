@@ -36,11 +36,13 @@ export function CheckoutForm({
   locale,
   headingClass,
   paymentConfigs = [],
+  sslcommerzEnabled = false,
 }: {
   tenantId: string;
   locale: StoreLocale;
   headingClass: string;
   paymentConfigs?: CachedStorefrontPaymentConfig[];
+  sslcommerzEnabled?: boolean;
 }) {
   const copy = STOREFRONT_COPY[locale];
   const { items, clearCart } = useTenantCart(tenantId);
@@ -140,13 +142,17 @@ export function CheckoutForm({
   const isZeroTotal = quote !== null && quote.totalPaisa === 0;
   const hasMfsOptions = paymentConfigs.length > 0;
   const canUseManualMfs = hasMfsOptions && !isZeroTotal;
+  const canUseSslcommerz = sslcommerzEnabled && !isZeroTotal;
   const selectedMfsConfig =
     paymentConfigs.find((cfg) => cfg.provider === mfsProvider) ??
     paymentConfigs[0] ??
     null;
 
   useEffect(() => {
-    if (isZeroTotal && paymentMethod === "manual_mfs") {
+    if (
+      isZeroTotal &&
+      (paymentMethod === "manual_mfs" || paymentMethod === "byog_sslcommerz")
+    ) {
       setPaymentMethod("cod");
     }
   }, [isZeroTotal, paymentMethod]);
@@ -217,9 +223,12 @@ export function CheckoutForm({
     try {
       const idempotencyKey = getOrMintIdempotencyKey();
       const useMfs = paymentMethod === "manual_mfs" && canUseManualMfs;
-      const endpoint = useMfs
-        ? "/api/storefront/checkout/mfs"
-        : "/api/storefront/checkout/cod";
+      const useByog = paymentMethod === "byog_sslcommerz" && canUseSslcommerz;
+      const endpoint = useByog
+        ? "/api/storefront/checkout/byog"
+        : useMfs
+          ? "/api/storefront/checkout/mfs"
+          : "/api/storefront/checkout/cod";
       const payload = useMfs
         ? {
             lines: items,
@@ -257,6 +266,7 @@ export function CheckoutForm({
         minOrderPaisa?: number;
         order?: { orderNumber: string };
         receiptToken?: string;
+        redirectUrl?: string;
       };
 
       if (!response.ok) {
@@ -281,13 +291,35 @@ export function CheckoutForm({
           setErrorMsg(copy.errors.duplicateMfsTrxId);
         } else if (data.code === "PENDING_MFS_LIMIT") {
           setErrorMsg(copy.errors.pendingMfsLimit);
-        } else if (data.code === "PAYMENT_METHOD_UNAVAILABLE") {
+        } else if (data.code === "PENDING_BYOG_LIMIT") {
+          setErrorMsg(copy.errors.pendingByogLimit);
+        } else if (
+          data.code === "PAYMENT_METHOD_UNAVAILABLE" ||
+          data.code === "PAYMENT_GATEWAY_CONFIG_MISSING"
+        ) {
           setErrorMsg(copy.errors.paymentMethodUnavailable);
         } else if (data.code === "ZERO_TOTAL_MFS_FORBIDDEN") {
           setErrorMsg(copy.errors.zeroTotalMfsForbidden);
+        } else if (data.code === "ZERO_TOTAL_BYOG_FORBIDDEN") {
+          setErrorMsg(copy.errors.zeroTotalByogForbidden);
+        } else if (data.code === "PAYMENT_INIT_IN_PROGRESS") {
+          setErrorMsg(copy.errors.paymentInitInProgress);
         } else {
           setErrorMsg(data.error ?? copy.errors.genericCheckoutError);
         }
+        return;
+      }
+
+      if (useByog && data.redirectUrl) {
+        idempotencyRef.current = null;
+        prefsHydratedRef.current = false;
+        clearCart();
+        try {
+          window.sessionStorage.removeItem(`hg_checkout_prefs:v1:${tenantId}`);
+        } catch {
+          // Ignore storage cleanup failures.
+        }
+        window.location.assign(data.redirectUrl);
         return;
       }
 
@@ -564,6 +596,42 @@ export function CheckoutForm({
               </span>
             </label>
 
+            {sslcommerzEnabled ? (
+              <div className="space-y-1.5">
+                <label
+                  className={`flex items-start gap-2 ${
+                    canUseSslcommerz ? "cursor-pointer" : "cursor-not-allowed opacity-60"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="byog_sslcommerz"
+                    data-testid="checkout-payment-sslcommerz"
+                    disabled={!canUseSslcommerz}
+                    checked={paymentMethod === "byog_sslcommerz"}
+                    onChange={() => {
+                      if (canUseSslcommerz) {
+                        setPaymentMethod("byog_sslcommerz");
+                      }
+                    }}
+                  />
+                  <span style={{ color: "var(--hg-ink)" }}>
+                    {copy.checkout.paymentMethodSslcommerz}
+                  </span>
+                </label>
+                {isZeroTotal ? (
+                  <p
+                    data-testid="checkout-sslcommerz-zero-disabled"
+                    className="text-[11px] font-medium"
+                    style={{ color: "var(--hg-ink-muted)" }}
+                  >
+                    {copy.checkout.sslcommerzZeroTotalDisabled}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             {hasMfsOptions ? (
               <div className="space-y-2">
                 <label
@@ -797,10 +865,14 @@ export function CheckoutForm({
             }}
           >
             {submitting
-              ? copy.checkout.placingOrder
-              : paymentMethod === "manual_mfs" && canUseManualMfs
-                ? copy.checkout.placeMfsOrder
-                : copy.checkout.placeOrder}
+              ? paymentMethod === "byog_sslcommerz" && canUseSslcommerz
+                ? copy.checkout.redirectingToGateway
+                : copy.checkout.placingOrder
+              : paymentMethod === "byog_sslcommerz" && canUseSslcommerz
+                ? copy.checkout.placeByogOrder
+                : paymentMethod === "manual_mfs" && canUseManualMfs
+                  ? copy.checkout.placeMfsOrder
+                  : copy.checkout.placeOrder}
           </button>
         </aside>
       </form>

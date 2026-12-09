@@ -57,6 +57,8 @@ export default defineConfig({
     "./src/schema/tenant-courier-configs.ts",
     "./src/schema/shipments.ts",
     "./src/schema/order-events.ts",
+    "./src/schema/tenant-gateway-configs.ts",
+    "./src/schema/outbox-events.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",

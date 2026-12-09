@@ -222,6 +222,7 @@ export interface StorefrontCopyDictionary {
     paymentMethodLabel: string;
     paymentMethodCod: string;
     paymentMethodMfs: string;
+    paymentMethodSslcommerz: string;
     mfsProviderLabel: string;
     mfsReceiverLabel: string;
     mfsSenderPhoneLabel: string;
@@ -229,14 +230,20 @@ export interface StorefrontCopyDictionary {
     mfsTrxIdLabel: string;
     mfsTrxIdPlaceholder: string;
     mfsZeroTotalDisabled: string;
+    sslcommerzZeroTotalDisabled: string;
     placeOrder: string;
     placeMfsOrder: string;
+    placeByogOrder: string;
     placingOrder: string;
+    redirectingToGateway: string;
     orderSummary: string;
   };
   receipt: {
     title: string;
     titlePendingReview: string;
+    titlePendingPayment: string;
+    titleReconciling: string;
+    titleRefunded: string;
     titleCancelled: string;
     titleDelivered: string;
     orderNumber: string;
@@ -248,10 +255,17 @@ export interface StorefrontCopyDictionary {
     statusReturned: string;
     statusCancelled: string;
     paymentUnpaidCod: string;
+    paymentPendingPayment: string;
     paymentPendingVerification: string;
     paymentPaidMfs: string;
+    paymentPaidSslcommerz: string;
     paymentPaidCod: string;
     paymentRejected: string;
+    paymentRefunded: string;
+    reservationExpiresNotice: string;
+    expiredCancelledNotice: string;
+    latePaymentRefundNotice: string;
+    reconcilingNotice: string;
     mfsSummaryLabel: string;
     trackingCodeLabel: string;
     shipmentStatusLabel: string;
@@ -271,8 +285,11 @@ export interface StorefrontCopyDictionary {
     idempotencyConflict: string;
     duplicateMfsTrxId: string;
     pendingMfsLimit: string;
+    pendingByogLimit: string;
     paymentMethodUnavailable: string;
     zeroTotalMfsForbidden: string;
+    zeroTotalByogForbidden: string;
+    paymentInitInProgress: string;
     genericCheckoutError: string;
   };
 }
@@ -325,7 +342,7 @@ export const STOREFRONT_COPY = {
       emptyTitle: "Your cart is empty",
       emptyBody: "Add products from the catalog to start your order.",
       continueShopping: "Continue Shopping",
-      proceedToCheckout: "Proceed to Cash on Delivery Checkout",
+      proceedToCheckout: "Proceed to Checkout",
       remove: "Remove",
       deliveryZoneLabel: "Delivery Zone",
       couponLabel: "Coupon Code",
@@ -355,6 +372,8 @@ export const STOREFRONT_COPY = {
       paymentMethodLabel: "Payment Method",
       paymentMethodCod: "Cash on Delivery (Pay when delivered)",
       paymentMethodMfs: "Manual MFS Transfer (bKash / Nagad / Rocket)",
+      paymentMethodSslcommerz:
+        "Online Payment (SSLCommerz — Cards / bKash / Nagad)",
       mfsProviderLabel: "Select MFS Wallet",
       mfsReceiverLabel: "Send Money To",
       mfsSenderPhoneLabel: "MFS Sender Number (01XXXXXXXXX)",
@@ -363,14 +382,21 @@ export const STOREFRONT_COPY = {
       mfsTrxIdPlaceholder: "e.g. 9A7BC1234D",
       mfsZeroTotalDisabled:
         "Manual MFS is disabled for ৳0 orders. Confirm with Cash on Delivery.",
-      placeOrder: "Confirm COD Order",
+      sslcommerzZeroTotalDisabled:
+        "Online payment is disabled for ৳0 orders. Confirm with Cash on Delivery.",
+      placeOrder: "Confirm Order",
       placeMfsOrder: "Submit MFS Payment & Order",
+      placeByogOrder: "Pay Now with SSLCommerz",
       placingOrder: "Confirming order...",
+      redirectingToGateway: "Redirecting to SSLCommerz...",
       orderSummary: "Order Summary",
     },
     receipt: {
       title: "Order Confirmed",
       titlePendingReview: "Order Received — Payment Under Review",
+      titlePendingPayment: "Order Received — Awaiting Online Payment",
+      titleReconciling: "Verifying Your Payment",
+      titleRefunded: "Order Refunded",
       titleCancelled: "Order Cancelled",
       titleDelivered: "Order Delivered",
       orderNumber: "Order Number",
@@ -382,10 +408,21 @@ export const STOREFRONT_COPY = {
       statusReturned: "Returned",
       statusCancelled: "Cancelled",
       paymentUnpaidCod: "Cash on Delivery (Unpaid)",
+      paymentPendingPayment: "SSLCommerz (Awaiting Payment)",
       paymentPendingVerification: "Manual MFS (Pending Verification)",
       paymentPaidMfs: "Manual MFS (Verified & Paid)",
+      paymentPaidSslcommerz: "Paid (SSLCommerz)",
       paymentPaidCod: "Cash on Delivery (Paid)",
-      paymentRejected: "Manual MFS (Payment Rejected)",
+      paymentRejected: "Payment Rejected",
+      paymentRefunded: "Refunded (SSLCommerz)",
+      reservationExpiresNotice:
+        "Please complete your payment within 20 minutes before the reservation expires.",
+      expiredCancelledNotice:
+        "This order was automatically cancelled because online payment was not completed within 20 minutes.",
+      latePaymentRefundNotice:
+        "Payment cleared after the 20-minute reservation expired. The merchant has been notified to process your refund.",
+      reconcilingNotice:
+        "Your payment confirmation is being verified automatically. Refresh this page in a moment.",
       mfsSummaryLabel: "MFS Reference",
       trackingCodeLabel: "Courier Tracking Code",
       shipmentStatusLabel: "Courier Status",
@@ -414,10 +451,16 @@ export const STOREFRONT_COPY = {
         "This Transaction ID has already been submitted for another active order.",
       pendingMfsLimit:
         "You already have 3 MFS orders awaiting verification. Please wait for merchant verification before placing another.",
+      pendingByogLimit:
+        "You already have 3 online payment orders awaiting completion. Please finish or wait for them to expire before placing another.",
       paymentMethodUnavailable:
-        "Selected MFS payment method is currently unavailable for this store.",
+        "Selected payment method is currently unavailable for this store.",
       zeroTotalMfsForbidden:
         "Manual MFS cannot be used for ৳0 orders. Please confirm with Cash on Delivery.",
+      zeroTotalByogForbidden:
+        "Online payment cannot be used for ৳0 orders. Please confirm with Cash on Delivery.",
+      paymentInitInProgress:
+        "Your payment session is still being initialized. Please retry in a few seconds.",
       genericCheckoutError: "Could not complete checkout. Please try again.",
     },
   },
@@ -468,7 +511,7 @@ export const STOREFRONT_COPY = {
       emptyTitle: "আপনার কার্ট খালি",
       emptyBody: "অর্ডার শুরু করতে ক্যাটালগ থেকে পণ্য যোগ করুন।",
       continueShopping: "কেনাকাটা চালিয়ে যান",
-      proceedToCheckout: "ক্যাশ অন ডেলিভারি চেকআউট করুন",
+      proceedToCheckout: "চেকআউটে যান",
       remove: "সরান",
       deliveryZoneLabel: "ডেলিভারি এলাকা",
       couponLabel: "কুপন কোড",
@@ -498,6 +541,8 @@ export const STOREFRONT_COPY = {
       paymentMethodLabel: "পেমেন্ট পদ্ধতি",
       paymentMethodCod: "ক্যাশ অন ডেলিভারি (পণ্য হাতে পেয়ে পরিশোধ)",
       paymentMethodMfs: "ম্যানুয়াল এমএফএস (বিকাশ / নগদ / রকেট)",
+      paymentMethodSslcommerz:
+        "অনলাইন পেমেন্ট (SSLCommerz — কার্ড / বিকাশ / নগদ)",
       mfsProviderLabel: "এমএফএস ওয়ালেট বাছাই করুন",
       mfsReceiverLabel: "টাকা পাঠানোর নম্বর",
       mfsSenderPhoneLabel: "প্রেরকের মোবাইল নম্বর (01XXXXXXXXX)",
@@ -506,14 +551,21 @@ export const STOREFRONT_COPY = {
       mfsTrxIdPlaceholder: "যেমন: 9A7BC1234D",
       mfsZeroTotalDisabled:
         "৳০ অর্ডারে ম্যানুয়াল এমএফএস প্রযোজ্য নয়। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
+      sslcommerzZeroTotalDisabled:
+        "৳০ অর্ডারে অনলাইন পেমেন্ট প্রযোজ্য নয়। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
       placeOrder: "অর্ডার নিশ্চিত করুন",
       placeMfsOrder: "এমএফএস পেমেন্ট ও অর্ডার জমা দিন",
+      placeByogOrder: "SSLCommerz দিয়ে পেমেন্ট করুন",
       placingOrder: "অর্ডার প্রক্রিয়াধীন...",
+      redirectingToGateway: "SSLCommerz-এ পাঠানো হচ্ছে...",
       orderSummary: "অর্ডার সারসংক্ষেপ",
     },
     receipt: {
       title: "অর্ডার নিশ্চিত হয়েছে",
       titlePendingReview: "অর্ডার গৃহীত হয়েছে — পেমেন্ট যাচাই চলছে",
+      titlePendingPayment: "অর্ডার গৃহীত হয়েছে — অনলাইন পেমেন্টের অপেক্ষায়",
+      titleReconciling: "আপনার পেমেন্ট যাচাই করা হচ্ছে",
+      titleRefunded: "অর্ডারের টাকা ফেরত দেওয়া হয়েছে",
       titleCancelled: "অর্ডার বাতিল হয়েছে",
       titleDelivered: "অর্ডার ডেলিভারি সম্পন্ন হয়েছে",
       orderNumber: "অর্ডার নম্বর",
@@ -525,10 +577,21 @@ export const STOREFRONT_COPY = {
       statusReturned: "রিটার্ন হয়েছে",
       statusCancelled: "বাতিল হয়েছে",
       paymentUnpaidCod: "ক্যাশ অন ডেলিভারি (অপরিশোধিত)",
+      paymentPendingPayment: "SSLCommerz (পেমেন্টের অপেক্ষায়)",
       paymentPendingVerification: "ম্যানুয়াল এমএফএস (যাচাইয়ের অপেক্ষায়)",
       paymentPaidMfs: "ম্যানুয়াল এমএফএস (যাচাইকৃত ও পরিশোধিত)",
+      paymentPaidSslcommerz: "পরিশোধিত (SSLCommerz)",
       paymentPaidCod: "ক্যাশ অন ডেলিভারি (পরিশোধিত)",
-      paymentRejected: "ম্যানুয়াল এমএফএস (পেমেন্ট বাতিল)",
+      paymentRejected: "পেমেন্ট বাতিল",
+      paymentRefunded: "রিফান্ড সম্পন্ন (SSLCommerz)",
+      reservationExpiresNotice:
+        "রিজার্ভেশন শেষ হওয়ার আগে ২০ মিনিটের মধ্যে পেমেন্ট সম্পন্ন করুন।",
+      expiredCancelledNotice:
+        "২০ মিনিটের মধ্যে অনলাইন পেমেন্ট সম্পন্ন না হওয়ায় অর্ডারটি স্বয়ংক্রিয়ভাবে বাতিল হয়েছে।",
+      latePaymentRefundNotice:
+        "২০ মিনিটের সময়সীমা শেষ হওয়ার পর পেমেন্ট সম্পন্ন হয়েছে। রিফান্ড প্রক্রিয়ার জন্য মার্চেন্টকে জানানো হয়েছে।",
+      reconcilingNotice:
+        "আপনার পেমেন্ট স্বয়ংক্রিয়ভাবে যাচাই করা হচ্ছে। অনুগ্রহ করে কিছুক্ষণ পর রিফ্রেশ করুন।",
       mfsSummaryLabel: "এমএফএস তথ্য",
       trackingCodeLabel: "কুরিয়ার ট্র্যাকিং কোড",
       shipmentStatusLabel: "কুরিয়ার অবস্থা",
@@ -557,10 +620,16 @@ export const STOREFRONT_COPY = {
         "এই ট্রানজেকশন আইডি ইতিমধ্যে অন্য একটি সক্রিয় অর্ডারে ব্যবহৃত হয়েছে।",
       pendingMfsLimit:
         "আপনার ৩টি এমএফএস অর্ডার যাচাইয়ের অপেক্ষায় রয়েছে। নতুন অর্ডার করার আগে যাচাই সম্পন্ন হওয়া পর্যন্ত অপেক্ষা করুন।",
+      pendingByogLimit:
+        "আপনার ৩টি অনলাইন পেমেন্ট অর্ডার অসম্পূর্ণ রয়েছে। নতুন অর্ডার করার আগে সেগুলো সম্পন্ন করুন বা সময় শেষ হওয়া পর্যন্ত অপেক্ষা করুন।",
       paymentMethodUnavailable:
-        "নির্বাচিত এমএফএস পেমেন্ট পদ্ধতিটি বর্তমানে এই দোকানে চালু নেই।",
+        "নির্বাচিত পেমেন্ট পদ্ধতিটি বর্তমানে এই দোকানে চালু নেই।",
       zeroTotalMfsForbidden:
         "৳০ অর্ডারে ম্যানুয়াল এমএফএস ব্যবহার করা যাবে না। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
+      zeroTotalByogForbidden:
+        "৳০ অর্ডারে অনলাইন পেমেন্ট ব্যবহার করা যাবে না। ক্যাশ অন ডেলিভারি নির্বাচন করুন।",
+      paymentInitInProgress:
+        "আপনার পেমেন্ট সেশন তৈরি হচ্ছে। অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করুন।",
       genericCheckoutError: "অর্ডার সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।",
     },
   },

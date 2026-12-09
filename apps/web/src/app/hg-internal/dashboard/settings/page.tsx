@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import {
   getTenantCourierConfigMasked,
+  getTenantGatewayConfigMasked,
   getTenantProfileByTenantId,
+  listTenantDomains,
   listTenantPaymentConfigsForDashboard,
+  resolveExpectedCnameTarget,
 } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
 import type { MfsAccountType, MfsProvider } from "@haatghor/shared";
@@ -10,6 +13,8 @@ import { createS3StorageAdapterFromEnv } from "@haatghor/storage";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { CourierSettingsEditor } from "./_components/courier-settings-editor";
+import { CustomDomainsEditor } from "./_components/custom-domains-editor";
+import { GatewaySettingsEditor } from "./_components/gateway-settings-editor";
 import { PaymentSettingsEditor } from "./_components/payment-settings-editor";
 import { ThemeSettingsEditor } from "./_components/theme-settings-editor";
 
@@ -29,7 +34,13 @@ async function SettingsPageContent() {
       return null;
     }
     if (!canViewPaymentAndCourier) {
-      return { profile, paymentConfigs: [], courierConfig: null };
+      return {
+        profile,
+        paymentConfigs: [],
+        courierConfig: null,
+        gatewayConfig: null,
+        tenantDomains: [],
+      };
     }
     const paymentConfigs = await listTenantPaymentConfigsForDashboard(
       tx,
@@ -40,7 +51,19 @@ async function SettingsPageContent() {
       session.tenantId,
       "steadfast",
     );
-    return { profile, paymentConfigs, courierConfig };
+    const gatewayConfig = await getTenantGatewayConfigMasked(
+      tx,
+      session.tenantId,
+      "sslcommerz",
+    );
+    const tenantDomains = await listTenantDomains(tx, session.tenantId);
+    return {
+      profile,
+      paymentConfigs,
+      courierConfig,
+      gatewayConfig,
+      tenantDomains,
+    };
   });
 
   if (!data) {
@@ -55,6 +78,8 @@ async function SettingsPageContent() {
     session.tenantStatus === "active" &&
     (session.role === "owner" || session.role === "manager");
   const isActiveTenant = session.tenantStatus === "active";
+
+  const expectedCnameTarget = resolveExpectedCnameTarget();
 
   return (
     <DashboardShell
@@ -97,6 +122,19 @@ async function SettingsPageContent() {
               isOwner={isOwner}
               isActiveTenant={isActiveTenant}
             />
+            <GatewaySettingsEditor
+              tenantId={session.tenantId}
+              initialConfig={{
+                configured: data.gatewayConfig.configured,
+                provider: data.gatewayConfig.provider,
+                isSandbox: data.gatewayConfig.isSandbox,
+                isActive: data.gatewayConfig.isActive,
+                storeIdLast4: data.gatewayConfig.storeIdLast4,
+                storePasswdLast4: data.gatewayConfig.storePasswdLast4,
+              }}
+              isOwner={isOwner}
+              isActiveTenant={isActiveTenant}
+            />
             <CourierSettingsEditor
               tenantId={session.tenantId}
               initialConfig={{
@@ -107,6 +145,19 @@ async function SettingsPageContent() {
                 secretKeyLast4: data.courierConfig.secretKeyLast4,
                 webhookSecretLast4: data.courierConfig.webhookSecretLast4,
               }}
+              isOwner={isOwner}
+              isActiveTenant={isActiveTenant}
+            />
+            <CustomDomainsEditor
+              initialDomains={data.tenantDomains.map((d) => ({
+                id: d.id,
+                hostname: d.hostname,
+                verificationToken: d.verificationToken,
+                verifiedAt: d.verifiedAt?.toISOString() ?? null,
+                lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
+                lastError: d.lastError,
+              }))}
+              expectedCnameTarget={expectedCnameTarget}
               isOwner={isOwner}
               isActiveTenant={isActiveTenant}
             />

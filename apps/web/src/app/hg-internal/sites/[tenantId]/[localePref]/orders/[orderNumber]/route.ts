@@ -2,9 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
   getOrderReceiptByNumber,
+  resolveIdempotentReceiptToken,
   verifyReceiptToken,
   withTenant,
 } from "@haatghor/db";
+import { buildPendingReceiptCookieName } from "@/lib/request-helpers";
 import {
   formatBdtFromPaisa,
   localePreferenceSchema,
@@ -88,6 +90,16 @@ function getPaymentStatusLabel(
   paymentStatus: string,
   copy: StorefrontCopyDictionary,
 ): string {
+  if (paymentMethod === "byog_sslcommerz") {
+    switch (paymentStatus) {
+      case "paid":
+        return copy.receipt.paymentPaidSslcommerz;
+      case "refunded":
+        return copy.receipt.paymentRefunded;
+      default:
+        return copy.receipt.paymentPendingPayment;
+    }
+  }
   if (paymentMethod === "manual_mfs") {
     switch (paymentStatus) {
       case "paid":
@@ -106,13 +118,23 @@ function getPaymentStatusLabel(
 function getReceiptHeading(
   orderStatus: string,
   paymentStatus: string,
+  paymentQuery: string | null,
   copy: StorefrontCopyDictionary,
 ): string {
+  if (paymentQuery === "reconciling") {
+    return copy.receipt.titleReconciling;
+  }
+  if (paymentStatus === "refunded") {
+    return copy.receipt.titleRefunded;
+  }
   if (orderStatus === "cancelled") {
     return copy.receipt.titleCancelled;
   }
   if (orderStatus === "delivered") {
     return copy.receipt.titleDelivered;
+  }
+  if (paymentStatus === "pending_payment") {
+    return copy.receipt.titlePendingPayment;
   }
   if (paymentStatus === "pending_verification") {
     return copy.receipt.titlePendingReview;
@@ -162,18 +184,39 @@ export async function GET(
     getOrderReceiptByNumber(tx, parsedTenantId.data, orderNumber),
   );
 
-  const token = request.nextUrl.searchParams.get("token");
-  if (
-    !record ||
-    !verifyReceiptToken(token, record.order.receiptTokenHash, {
-      tenantId: parsedTenantId.data,
-      orderId: record.order.id,
-      idempotencyKey: record.order.idempotencyKey,
-    })
-  ) {
+  const queryToken = request.nextUrl.searchParams.get("token");
+  const cookieToken = record
+    ? request.cookies.get(buildPendingReceiptCookieName(record.order.orderNumber))
+        ?.value ?? null
+    : null;
+
+  const verifyWith = (candidate: string | null): boolean =>
+    Boolean(
+      record &&
+        verifyReceiptToken(candidate, record.order.receiptTokenHash, {
+          tenantId: parsedTenantId.data,
+          orderId: record.order.id,
+          idempotencyKey: record.order.idempotencyKey,
+        }),
+    );
+
+  const authorizedByQuery = verifyWith(queryToken);
+  const authorizedByCookie = !authorizedByQuery && verifyWith(cookieToken);
+
+  if (!record || (!authorizedByQuery && !authorizedByCookie)) {
     return receiptNotFoundResponse();
   }
 
+  const bookmarkToken = authorizedByQuery
+    ? queryToken
+    : resolveIdempotentReceiptToken({
+        tenantId: parsedTenantId.data,
+        orderId: record.order.id,
+        idempotencyKey: record.order.idempotencyKey,
+        expectedHash: record.order.receiptTokenHash,
+      });
+
+  const paymentQuery = request.nextUrl.searchParams.get("payment");
   const effectiveLocale = resolveEffectiveStoreLocale(
     parsedLocalePref.data,
     profile.defaultLocale,
@@ -186,6 +229,7 @@ export async function GET(
   const receiptHeading = getReceiptHeading(
     order.orderStatus,
     order.paymentStatus,
+    paymentQuery,
     copy,
   );
   const orderStatusLabel = getOrderStatusLabel(order.orderStatus, copy);
@@ -264,6 +308,47 @@ export async function GET(
       </div>`
     : "";
 
+  const byogNoticeHtml = (() => {
+    const notices: string[] = [];
+    if (paymentQuery === "reconciling") {
+      notices.push(
+        `<p data-testid="receipt-reconciling-notice" style="margin:0.75rem 0 0;padding:0.625rem 0.75rem;border:1px solid #d97706;background:#fffbeb;color:#92400e;border-radius:var(--hg-radius);font-size:0.8125rem;">${escapeHtml(copy.receipt.reconcilingNotice)}</p>`,
+      );
+    }
+    if (
+      order.paymentMethod === "byog_sslcommerz" &&
+      order.paymentStatus === "pending_payment" &&
+      order.orderStatus === "pending" &&
+      order.reservationExpiresAt
+    ) {
+      notices.push(
+        `<p data-testid="receipt-reservation-notice" style="margin:0.75rem 0 0;padding:0.625rem 0.75rem;border:1px solid var(--hg-border);background:var(--hg-surface);border-radius:var(--hg-radius);font-size:0.8125rem;">${escapeHtml(copy.receipt.reservationExpiresNotice)} (${escapeHtml(order.reservationExpiresAt.toISOString())})</p>`,
+      );
+    }
+    if (
+      order.paymentMethod === "byog_sslcommerz" &&
+      order.paymentStatus === "pending_payment" &&
+      order.orderStatus === "cancelled"
+    ) {
+      notices.push(
+        `<p data-testid="receipt-expired-notice" style="margin:0.75rem 0 0;padding:0.625rem 0.75rem;border:1px solid #b91c1c;background:#fef2f2;color:#991b1b;border-radius:var(--hg-radius);font-size:0.8125rem;">${escapeHtml(copy.receipt.expiredCancelledNotice)}</p>`,
+      );
+    }
+    if (
+      order.latePaymentFlaggedAt !== null &&
+      order.paymentStatus === "paid"
+    ) {
+      notices.push(
+        `<p data-testid="receipt-late-payment-notice" style="margin:0.75rem 0 0;padding:0.625rem 0.75rem;border:1px solid #d97706;background:#fffbeb;color:#92400e;border-radius:var(--hg-radius);font-size:0.8125rem;">${escapeHtml(copy.receipt.latePaymentRefundNotice)}</p>`,
+      );
+    }
+    return notices.join("");
+  })();
+
+  const bookmarkHtml = bookmarkToken
+    ? `<p style="margin:0.5rem 0 0;font-size:0.75rem;"><a data-testid="receipt-bookmark-link" href="/orders/${escapeHtml(encodeURIComponent(order.orderNumber))}?token=${escapeHtml(encodeURIComponent(bookmarkToken))}" style="color:var(--hg-ink);text-decoration:underline;">${escapeHtml(copy.receipt.orderNumber)} Receipt Link</a></p>`
+    : "";
+
   const html = `<!doctype html>
 <html lang="${escapeHtml(effectiveLocale)}">
   <head>
@@ -298,8 +383,10 @@ export async function GET(
           <span data-testid="receipt-payment-status" style="padding:0.25rem 0.75rem;border-radius:9999px;border:1px solid var(--hg-border);background-color:var(--hg-surface);color:var(--hg-ink);">${escapeHtml(paymentStatusLabel)}</span>
         </div>
         ${mfsSummaryHtml}
+        ${byogNoticeHtml}
         ${trackingHtml}
         <p style="margin:0.75rem 0 0;font-size:0.75rem;color:var(--hg-ink-muted);">${escapeHtml(copy.receipt.saveLinkNotice)}</p>
+        ${bookmarkHtml}
       </section>
 
       <section style="border:1px solid var(--hg-border);background-color:var(--hg-surface);border-radius:var(--hg-card-radius);padding:1.25rem;margin-bottom:1.5rem;font-size:0.875rem;">

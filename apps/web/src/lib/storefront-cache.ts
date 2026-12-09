@@ -1,9 +1,9 @@
 import { cacheLife, cacheTag } from "next/cache";
 import {
   getActiveStorefrontProductBySlug,
+  getStorefrontPaymentOptions,
   listActiveStorefrontCatalog,
   listDeliveryRules,
-  listPublicTenantPaymentConfigs,
   withTenant,
   type VariantOptionsJson,
 } from "@haatghor/db";
@@ -183,18 +183,23 @@ export async function getStorefrontDeliveryRulesCached(
   }));
 }
 
+export interface CachedStorefrontPaymentOptions {
+  mfsConfigs: CachedStorefrontPaymentConfig[];
+  sslcommerzEnabled: boolean;
+}
+
 /**
- * Cached public Manual MFS payout instructions for storefront `/checkout`.
- * Scoped explicitly to `tenantId` with tag `tenant:<id>:payment`.
+ * Cached public Manual MFS payout instructions and SSLCommerz availability flag
+ * for storefront `/checkout`. Scoped explicitly to `tenantId` with tag `tenant:<id>:payment`.
  */
 export async function getStorefrontPaymentConfigsCached(
   tenantId: string,
-): Promise<CachedStorefrontPaymentConfig[]> {
+): Promise<CachedStorefrontPaymentOptions> {
   "use cache";
   cacheLife("minutes");
   cacheTag(`tenant:${tenantId}:payment`);
 
   return withTenant(tenantId, (tx) =>
-    listPublicTenantPaymentConfigs(tx, tenantId),
+    getStorefrontPaymentOptions(tx, tenantId),
   );
 }

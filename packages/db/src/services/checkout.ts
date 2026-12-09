@@ -3,12 +3,17 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AppError,
+  BYOG_RESERVATION_TTL_MINUTES,
+  byogCheckoutRequestSchema,
   cartQuoteRequestSchema,
   codCheckoutRequestSchema,
   computeStorefrontPricingWaterfall,
   deduplicateCartLines,
+  MAX_PENDING_BYOG_ORDERS_PER_PHONE,
   mfsCheckoutRequestSchema,
   StorefrontAppError,
+  type ByogCheckoutRequest,
   type CartQuoteRequest,
   type CodCheckoutRequest,
   type DeliveryZone,
@@ -28,12 +33,15 @@ import {
   orders,
   products,
   productVariants,
+  tenantGatewayConfigs,
   tenantPaymentConfigs,
   volumeBundles,
   type Order,
   type OrderItem,
 } from "../schema/index";
 import { withTenant } from "../tenant";
+import { decryptPaymentSecret } from "./crypto-vault";
+import { restockOrderInventoryAndCoupon } from "./fulfillment";
 import {
   deriveReceiptToken,
   hashReceiptToken,
@@ -95,6 +103,24 @@ export interface PlaceGuestCodOrderResult {
   order: Order;
   items: OrderItem[];
   receiptToken: string;
+}
+
+export interface PlaceGuestByogOrderOptions extends PlaceGuestCodOrderOptions {
+  paymentEncryptionKey?: string;
+  paymentPreviousKey?: string;
+  now?: Date;
+}
+
+export interface PlaceGuestByogOrderResult {
+  created: boolean;
+  order: Order;
+  items: OrderItem[];
+  receiptToken: string;
+  credentials: {
+    storeId: string;
+    storePasswd: string;
+    isSandbox: boolean;
+  } | null;
 }
 
 interface CheckoutVariantUpdateRow {
@@ -172,6 +198,29 @@ function computeCanonicalMfsPayloadHash(input: {
     mfsProvider: input.mfsProvider,
     mfsTrxId: input.mfsTrxId,
     mfsSenderPhone: input.mfsSenderPhone,
+    lines: input.lines,
+    deliveryZone: input.deliveryZone,
+    couponCode: input.couponCode,
+    customerName: input.customerName,
+    customerPhone: input.customerPhone,
+    deliveryAddress: input.deliveryAddress,
+    customerNote: input.customerNote,
+  });
+  return createHash("sha256").update(canonicalJson).digest("hex");
+}
+
+function computeCanonicalByogPayloadHash(input: {
+  paymentMethod: "byog_sslcommerz";
+  lines: ReadonlyArray<{ variantId: string; qty: number }>;
+  deliveryZone: DeliveryZone;
+  couponCode: string | null;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  customerNote: string;
+}): string {
+  const canonicalJson = JSON.stringify({
+    paymentMethod: input.paymentMethod,
     lines: input.lines,
     deliveryZone: input.deliveryZone,
     couponCode: input.couponCode,
@@ -462,16 +511,25 @@ interface InternalCheckoutParams {
     mfsTrxId: string;
     mfsSenderPhone: string;
   } | null;
-  options: PlaceGuestCodOrderOptions;
+  options: PlaceGuestByogOrderOptions;
+}
+
+interface InternalCheckoutResult extends PlaceGuestCodOrderResult {
+  credentials: {
+    storeId: string;
+    storePasswd: string;
+    isSandbox: boolean;
+  } | null;
 }
 
 async function resolveIdempotentOrderMatch(
   tx: DbTx,
   validTenantId: string,
+  paymentMethod: PaymentMethod,
   idempotencyKey: string,
   payloadHash: string,
   options: PlaceGuestCodOrderOptions,
-): Promise<PlaceGuestCodOrderResult | null> {
+): Promise<InternalCheckoutResult | null> {
   const [existingOrder] = await tx
     .select()
     .from(orders)
@@ -493,6 +551,26 @@ async function resolveIdempotentOrderMatch(
       "Idempotency key was already used with a different checkout payload.",
       409,
     );
+  }
+
+  if (paymentMethod === "byog_sslcommerz") {
+    if (existingOrder.orderStatus === "cancelled") {
+      throw new StorefrontAppError(
+        "IDEMPOTENCY_CONFLICT",
+        "This checkout attempt was cancelled. Please start a new order.",
+        409,
+      );
+    }
+    if (
+      existingOrder.orderStatus === "pending" &&
+      existingOrder.gatewayUrl === null
+    ) {
+      throw new StorefrontAppError(
+        "PAYMENT_INIT_IN_PROGRESS",
+        "Your payment session is still being initialized. Please retry in a few seconds.",
+        503,
+      );
+    }
   }
 
   const existingItems = await tx
@@ -520,12 +598,13 @@ async function resolveIdempotentOrderMatch(
     order: existingOrder,
     items: existingItems,
     receiptToken,
+    credentials: null,
   };
 }
 
 async function executeGuestOrderCheckout(
   params: InternalCheckoutParams,
-): Promise<PlaceGuestCodOrderResult> {
+): Promise<InternalCheckoutResult> {
   const { validTenantId, paymentMethod, payloadHash, parsedBase, mfsDetails, options } =
     params;
   const deduplicatedLines = deduplicateCartLines(parsedBase.lines);
@@ -539,10 +618,11 @@ async function executeGuestOrderCheckout(
           sql`SELECT pg_advisory_xact_lock(hashtext(${validTenantId}::text), hashtext(${parsedBase.idempotencyKey}))`,
         );
 
-        // 2. Return idempotent match or fail with 409 IDEMPOTENCY_CONFLICT.
+        // 2. Return idempotent match or fail with 409 IDEMPOTENCY_CONFLICT / 503 PAYMENT_INIT_IN_PROGRESS.
         const idempotentMatch = await resolveIdempotentOrderMatch(
           tx,
           validTenantId,
+          paymentMethod,
           parsedBase.idempotencyKey,
           payloadHash,
           options,
@@ -551,8 +631,14 @@ async function executeGuestOrderCheckout(
           return idempotentMatch;
         }
 
-        // 2b. Manual MFS pre-checks (phone advisory lock before product_variants lock).
+        // 2b. Manual MFS or BYOG SSLCommerz pre-checks (phone advisory lock before product_variants lock).
         let snapshottedReceiverNumber: string | null = null;
+        let decryptedGatewayCredentials: {
+          storeId: string;
+          storePasswd: string;
+          isSandbox: boolean;
+        } | null = null;
+
         if (paymentMethod === "manual_mfs" && mfsDetails) {
           const capLockKey = `mfs_cap:${parsedBase.customerPhone}`;
           await tx.execute(
@@ -598,6 +684,72 @@ async function executeGuestOrderCheckout(
             throw new StorefrontAppError(
               "PENDING_MFS_LIMIT",
               "Maximum of 3 unverified Manual MFS orders reached for this phone number.",
+              429,
+            );
+          }
+        } else if (paymentMethod === "byog_sslcommerz") {
+          const byogCapLockKey = `byog_cap:${parsedBase.customerPhone}`;
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${validTenantId}::text), hashtext(${byogCapLockKey}))`,
+          );
+
+          const [gatewayConfig] = await tx
+            .select()
+            .from(tenantGatewayConfigs)
+            .where(
+              and(
+                eq(tenantGatewayConfigs.tenantId, validTenantId),
+                eq(tenantGatewayConfigs.provider, "sslcommerz"),
+              ),
+            )
+            .limit(1);
+
+          if (!gatewayConfig || !gatewayConfig.isActive) {
+            throw new AppError(
+              "PAYMENT_GATEWAY_CONFIG_MISSING",
+              "SSLCommerz payment gateway is not configured or active for this store.",
+              422,
+            );
+          }
+
+          decryptedGatewayCredentials = {
+            storeId: decryptPaymentSecret(
+              validTenantId,
+              "sslcommerz",
+              gatewayConfig.storeIdCiphertext,
+              {
+                key: options.paymentEncryptionKey,
+                previousKey: options.paymentPreviousKey,
+              },
+            ),
+            storePasswd: decryptPaymentSecret(
+              validTenantId,
+              "sslcommerz",
+              gatewayConfig.storePasswdCiphertext,
+              {
+                key: options.paymentEncryptionKey,
+                previousKey: options.paymentPreviousKey,
+              },
+            ),
+            isSandbox: gatewayConfig.isSandbox,
+          };
+
+          const pendingByogCountResult = await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.tenantId, validTenantId),
+                eq(orders.customerPhone, parsedBase.customerPhone),
+                eq(orders.paymentStatus, "pending_payment"),
+                ne(orders.orderStatus, "cancelled"),
+              ),
+            );
+          const pendingByogCount = pendingByogCountResult[0]?.count ?? 0;
+          if (pendingByogCount >= MAX_PENDING_BYOG_ORDERS_PER_PHONE) {
+            throw new StorefrontAppError(
+              "PENDING_BYOG_LIMIT",
+              "Maximum of 3 pending online payment orders reached for this phone number.",
               429,
             );
           }
@@ -809,7 +961,7 @@ async function executeGuestOrderCheckout(
             )[0] ?? null
           : null;
 
-        const now = new Date();
+        const now = options.now ?? new Date();
         const waterfall = computeStorefrontPricingWaterfall({
           lines: variantRows.map((row) => ({
             variantId: row.variant_id,
@@ -863,6 +1015,13 @@ async function executeGuestOrderCheckout(
             422,
           );
         }
+        if (paymentMethod === "byog_sslcommerz" && waterfall.totalPaisa <= 0) {
+          throw new StorefrontAppError(
+            "ZERO_TOTAL_BYOG_FORBIDDEN",
+            "Online payment cannot be used for ৳0 orders. Confirm using Cash on Delivery.",
+            422,
+          );
+        }
 
         // 5. Generate uuidv7(), Crockford Base32 orderNumber, HMAC receiptToken,
         // insert orders + order_items + initial order_events, and update coupons last.
@@ -883,6 +1042,20 @@ async function executeGuestOrderCheckout(
         );
         const receiptTokenHash = hashReceiptToken(receiptToken);
 
+        const initialPaymentStatus =
+          paymentMethod === "manual_mfs"
+            ? "pending_verification"
+            : paymentMethod === "byog_sslcommerz"
+              ? "pending_payment"
+              : "unpaid";
+
+        const reservationExpiresAt =
+          paymentMethod === "byog_sslcommerz"
+            ? new Date(
+                now.getTime() + BYOG_RESERVATION_TTL_MINUTES * 60_000,
+              )
+            : null;
+
         const [insertedOrder] = await tx
           .insert(orders)
           .values({
@@ -898,15 +1071,17 @@ async function executeGuestOrderCheckout(
             deliveryAddress: parsedBase.deliveryAddress,
             customerNote: parsedBase.customerNote,
             paymentMethod,
-            paymentStatus:
-              paymentMethod === "manual_mfs"
-                ? "pending_verification"
-                : "unpaid",
+            paymentStatus: initialPaymentStatus,
             orderStatus: "pending",
             mfsProvider: mfsDetails ? mfsDetails.mfsProvider : null,
             mfsReceiverNumber: snapshottedReceiverNumber,
             mfsSenderPhone: mfsDetails ? mfsDetails.mfsSenderPhone : null,
             mfsTrxId: mfsDetails ? mfsDetails.mfsTrxId : null,
+            reservationExpiresAt,
+            gatewayProvider:
+              paymentMethod === "byog_sslcommerz" ? "sslcommerz" : null,
+            gatewayTranId:
+              paymentMethod === "byog_sslcommerz" ? orderNumber : null,
             couponId:
               couponRow && waterfall.coupon.status === "applied"
                 ? couponRow.id
@@ -1037,6 +1212,7 @@ async function executeGuestOrderCheckout(
           order: insertedOrder,
           items: insertedItems,
           receiptToken,
+          credentials: decryptedGatewayCredentials,
         };
       },
       options.db ? { db: options.db } : undefined,
@@ -1056,6 +1232,7 @@ async function executeGuestOrderCheckout(
           const matched = await resolveIdempotentOrderMatch(
             tx,
             validTenantId,
+            paymentMethod,
             parsedBase.idempotencyKey,
             payloadHash,
             options,
@@ -1146,4 +1323,214 @@ export async function placeGuestManualMfsOrder(
     },
     options,
   });
+}
+
+/**
+ * Phase 1 (`TX 1`) of Split-Phase BYOG Checkout: validates stock/coupon/cap,
+ * reserves inventory for 20 minutes, inserts the `pending_payment` order,
+ * and returns decrypted SSLCommerz credentials for out-of-transaction `initSession`.
+ */
+export async function placeGuestByogOrder(
+  tenantId: string,
+  input: ByogCheckoutRequest,
+  options: PlaceGuestByogOrderOptions = {},
+): Promise<PlaceGuestByogOrderResult> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const parsed = byogCheckoutRequestSchema.parse(input);
+  const deduplicatedLines = deduplicateCartLines(parsed.lines);
+  const payloadHash = computeCanonicalByogPayloadHash({
+    paymentMethod: "byog_sslcommerz",
+    lines: deduplicatedLines,
+    deliveryZone: parsed.deliveryZone,
+    couponCode: parsed.couponCode,
+    customerName: parsed.customerName,
+    customerPhone: parsed.customerPhone,
+    deliveryAddress: parsed.deliveryAddress,
+    customerNote: parsed.customerNote,
+  });
+
+  return executeGuestOrderCheckout({
+    validTenantId,
+    paymentMethod: "byog_sslcommerz",
+    payloadHash,
+    parsedBase: parsed,
+    mfsDetails: null,
+    options,
+  });
+}
+
+/**
+ * Phase 3 (`TX 2`) of Split-Phase BYOG Checkout on successful `initSession`:
+ * persists `gateway_session_key` and `gateway_url`.
+ */
+export async function finalizeByogCheckoutInit(
+  tenantId: string,
+  orderId: string,
+  session: { sessionKey: string; gatewayUrl: string },
+  options: { db?: DbClient } = {},
+): Promise<Order> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validOrderId = uuidSchema.parse(orderId);
+
+  return withTenant(
+    validTenantId,
+    async (tx) => {
+      const lockedResult = await tx.execute<Order>(sql`
+        SELECT *
+        FROM orders
+        WHERE tenant_id = ${validTenantId}::uuid
+          AND id = ${validOrderId}::uuid
+        FOR UPDATE
+      `);
+      if (!lockedResult.rows[0]) {
+        throw new AppError("NOT_FOUND", "Order not found.", 404);
+      }
+
+      const now = new Date();
+      const [updated] = await tx
+        .update(orders)
+        .set({
+          gatewaySessionKey: session.sessionKey,
+          gatewayUrl: session.gatewayUrl,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(orders.tenantId, validTenantId),
+            eq(orders.id, validOrderId),
+            eq(orders.paymentMethod, "byog_sslcommerz"),
+            eq(orders.orderStatus, "pending"),
+            eq(orders.paymentStatus, "pending_payment"),
+            sql`${orders.restockedAt} IS NULL`,
+          ),
+        )
+        .returning();
+
+      if (!updated) {
+        throw new AppError(
+          "INVALID_ORDER_TRANSITION",
+          "Order is no longer awaiting gateway session initialization.",
+          409,
+        );
+      }
+
+      await tx.insert(orderEvents).values({
+        tenantId: validTenantId,
+        orderId: validOrderId,
+        actorType: "system",
+        actorUserId: null,
+        eventType: "byog_session_initialized",
+        metadataJson: {
+          gatewayProvider: "sslcommerz",
+          sessionKey: session.sessionKey,
+        },
+      });
+
+      return updated;
+    },
+    options.db ? { db: options.db } : undefined,
+  );
+}
+
+/**
+ * Phase 3 (`TX 2`) rollback on any `initSession` failure or timeout:
+ * cancels the `pending_payment` order and immediately restocks variants/coupons
+ * via `restockOrderInventoryAndCoupon`.
+ */
+export async function abortByogCheckoutInit(
+  tenantId: string,
+  orderId: string,
+  reason: string,
+  options: { db?: DbClient; now?: Date } = {},
+): Promise<{
+  aborted: boolean;
+  order: Order | null;
+  restockedItems: Array<{ variantId: string; qty: number }>;
+}> {
+  const validTenantId = uuidSchema.parse(tenantId);
+  const validOrderId = uuidSchema.parse(orderId);
+
+  return withTenant(
+    validTenantId,
+    async (tx) => {
+      await tx.execute(sql`
+        SELECT id
+        FROM orders
+        WHERE tenant_id = ${validTenantId}::uuid
+          AND id = ${validOrderId}::uuid
+        FOR UPDATE
+      `);
+
+      const [lockedOrder] = await tx
+        .select()
+        .from(orders)
+        .where(
+          and(
+            eq(orders.tenantId, validTenantId),
+            eq(orders.id, validOrderId),
+          ),
+        )
+        .limit(1);
+
+      await tx.execute(sql`
+        SELECT id
+        FROM shipments
+        WHERE tenant_id = ${validTenantId}::uuid
+          AND order_id = ${validOrderId}::uuid
+        FOR UPDATE
+      `);
+
+      if (
+        !lockedOrder ||
+        lockedOrder.paymentMethod !== "byog_sslcommerz" ||
+        lockedOrder.paymentStatus !== "pending_payment" ||
+        lockedOrder.orderStatus !== "pending" ||
+        lockedOrder.restockedAt !== null
+      ) {
+        return {
+          aborted: false,
+          order: lockedOrder ?? null,
+          restockedItems: [],
+        };
+      }
+
+      const now = options.now ?? new Date();
+      const restockResult = await restockOrderInventoryAndCoupon(
+        tx,
+        validTenantId,
+        lockedOrder,
+        now,
+        { orderStatus: "cancelled" },
+      );
+
+      if (!restockResult) {
+        return {
+          aborted: false,
+          order: lockedOrder,
+          restockedItems: [],
+        };
+      }
+
+      await tx.insert(orderEvents).values({
+        tenantId: validTenantId,
+        orderId: validOrderId,
+        actorType: "system",
+        actorUserId: null,
+        eventType: "byog_session_init_aborted",
+        metadataJson: {
+          reason: reason.slice(0, 500),
+          restocked_items: restockResult.restockedItems,
+          skipped_deleted_items: restockResult.skippedDeletedItems,
+          couponRestored: lockedOrder.couponId !== null,
+        },
+      });
+
+      return {
+        aborted: true,
+        order: restockResult.order,
+        restockedItems: restockResult.restockedItems,
+      };
+    },
+    options.db ? { db: options.db } : undefined,
+  );
 }

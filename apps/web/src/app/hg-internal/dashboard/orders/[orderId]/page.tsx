@@ -82,6 +82,14 @@ async function OrderDetailPageContent({
       mfsSenderPhone: detail.order.mfsSenderPhone,
       mfsTrxId: detail.order.mfsTrxId,
       mfsVerifiedAt: detail.order.mfsVerifiedAt?.toISOString() ?? null,
+      reservationExpiresAt:
+        detail.order.reservationExpiresAt?.toISOString() ?? null,
+      gatewayProvider: detail.order.gatewayProvider,
+      gatewayTranId: detail.order.gatewayTranId,
+      gatewayValId: detail.order.gatewayValId,
+      latePaymentFlaggedAt:
+        detail.order.latePaymentFlaggedAt?.toISOString() ?? null,
+      refundedAt: detail.order.refundedAt?.toISOString() ?? null,
       restockedAt: detail.order.restockedAt?.toISOString() ?? null,
       couponCode: detail.order.couponCode,
       subtotalPaisa: detail.order.subtotalPaisa,

@@ -24,6 +24,9 @@ export interface SerializedOrderListItem {
     orderStatus: OrderStatus;
     mfsProvider: string | null;
     mfsTrxId: string | null;
+    reservationExpiresAt: string | null;
+    latePaymentFlaggedAt: string | null;
+    refundedAt: string | null;
     totalPaisa: number;
     createdAt: string;
   };
@@ -50,6 +53,7 @@ export function OrdersQueueClient({
   const [orderStatus, setOrderStatus] = useState<string>("");
   const [paymentStatus, setPaymentStatus] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("");
+  const [latePaymentOnly, setLatePaymentOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -61,6 +65,7 @@ export function OrdersQueueClient({
       orderStatus?: string;
       paymentStatus?: string;
       paymentMethod?: string;
+      latePaymentOnly?: boolean;
       q?: string;
     };
   }): Promise<void> {
@@ -73,6 +78,8 @@ export function OrdersQueueClient({
         options?.overrides?.paymentStatus ?? paymentStatus;
       const effectivePaymentMethod =
         options?.overrides?.paymentMethod ?? paymentMethod;
+      const effectiveLatePaymentOnly =
+        options?.overrides?.latePaymentOnly ?? latePaymentOnly;
       const effectiveQuery = options?.overrides?.q ?? searchQuery;
 
       const params = new URLSearchParams();
@@ -84,6 +91,9 @@ export function OrdersQueueClient({
       }
       if (effectivePaymentMethod) {
         params.set("paymentMethod", effectivePaymentMethod);
+      }
+      if (effectiveLatePaymentOnly) {
+        params.set("latePaymentOnly", "true");
       }
       if (effectiveQuery.trim()) {
         params.set("q", effectiveQuery.trim());
@@ -195,6 +205,20 @@ export function OrdersQueueClient({
             Filter
           </button>
         </div>
+
+        <label className="flex items-center gap-2 text-xs font-medium sm:col-span-2 lg:col-span-5">
+          <input
+            type="checkbox"
+            data-testid="orders-filter-late-payment"
+            checked={latePaymentOnly}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setLatePaymentOnly(next);
+              void fetchOrders({ overrides: { latePaymentOnly: next } });
+            }}
+          />
+          <span>Late Payment — Refund Required Only</span>
+        </label>
       </form>
 
       {errorMsg && (
@@ -252,23 +276,37 @@ export function OrdersQueueClient({
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="rounded bg-stone-100 px-2 py-0.5 font-medium uppercase">
-                          {order.paymentMethod === "manual_mfs"
-                            ? order.mfsProvider ?? "mfs"
-                            : "cod"}
+                          {order.paymentMethod === "byog_sslcommerz"
+                            ? "SSLCommerz"
+                            : order.paymentMethod === "manual_mfs"
+                              ? order.mfsProvider ?? "mfs"
+                              : "cod"}
                         </span>
                         <span
                           className={`rounded px-2 py-0.5 font-medium ${
                             order.paymentStatus === "paid"
                               ? "bg-emerald-100 text-emerald-900"
-                              : order.paymentStatus === "pending_verification"
+                              : order.paymentStatus === "pending_verification" ||
+                                  order.paymentStatus === "pending_payment"
                                 ? "bg-amber-100 text-amber-900"
                                 : order.paymentStatus === "rejected"
                                   ? "bg-red-100 text-red-900"
-                                  : "bg-stone-100 text-stone-800"
+                                  : order.paymentStatus === "refunded"
+                                    ? "bg-purple-100 text-purple-900"
+                                    : "bg-stone-100 text-stone-800"
                           }`}
                         >
                           {order.paymentStatus}
                         </span>
+                        {order.latePaymentFlaggedAt !== null &&
+                          order.paymentStatus === "paid" && (
+                            <span
+                              data-testid="order-late-payment-badge"
+                              className="rounded bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                            >
+                              Late Payment — Refund Required
+                            </span>
+                          )}
                         {isOverdueMfs && (
                           <span
                             data-testid="order-overdue-badge"

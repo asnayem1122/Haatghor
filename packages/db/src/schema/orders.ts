@@ -50,6 +50,26 @@ export const orders = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    reservationExpiresAt: timestamp("reservation_expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    gatewayProvider: text("gateway_provider"),
+    gatewayTranId: text("gateway_tran_id"),
+    gatewayValId: text("gateway_val_id"),
+    gatewaySessionKey: text("gateway_session_key"),
+    gatewayUrl: text("gateway_url"),
+    latePaymentFlaggedAt: timestamp("late_payment_flagged_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    refundedAt: timestamp("refunded_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    refundedBy: text("refunded_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
     couponId: uuid("coupon_id"),
     couponCode: text("coupon_code"),
     subtotalPaisa: integer("subtotal_paisa").notNull(),
@@ -93,6 +113,22 @@ export const orders = pgTable(
       .where(
         sql`${t.paymentStatus} = 'pending_verification' AND ${t.orderStatus} <> 'cancelled'`,
       ),
+    uniqueIndex("orders_tenant_gateway_tran_unique")
+      .on(t.tenantId, t.gatewayTranId)
+      .where(sql`${t.gatewayTranId} IS NOT NULL`),
+    uniqueIndex("orders_tenant_gateway_val_unique")
+      .on(t.tenantId, t.gatewayValId)
+      .where(sql`${t.gatewayValId} IS NOT NULL`),
+    index("orders_tenant_pending_byog_phone_idx")
+      .on(t.tenantId, t.customerPhone)
+      .where(
+        sql`${t.paymentStatus} = 'pending_payment' AND ${t.orderStatus} <> 'cancelled'`,
+      ),
+    index("orders_byog_reservation_expiry_idx")
+      .on(t.reservationExpiresAt)
+      .where(
+        sql`${t.paymentMethod} = 'byog_sslcommerz' AND ${t.paymentStatus} = 'pending_payment' AND ${t.orderStatus} = 'pending' AND ${t.restockedAt} IS NULL`,
+      ),
     check(
       "orders_order_number_format_check",
       sql`${t.orderNumber} ~ '^HG-[0-9]{6}-[0-9A-HJ-NP-TV-Z]{10}$'`,
@@ -107,11 +143,11 @@ export const orders = pgTable(
     ),
     check(
       "orders_payment_method_check",
-      sql`${t.paymentMethod} IN ('cod', 'manual_mfs')`,
+      sql`${t.paymentMethod} IN ('cod', 'manual_mfs', 'byog_sslcommerz')`,
     ),
     check(
       "orders_payment_status_check",
-      sql`${t.paymentStatus} IN ('unpaid', 'pending_verification', 'paid', 'rejected')`,
+      sql`${t.paymentStatus} IN ('unpaid', 'pending_payment', 'pending_verification', 'paid', 'rejected', 'refunded')`,
     ),
     check(
       "orders_order_status_check",
@@ -119,15 +155,19 @@ export const orders = pgTable(
     ),
     check(
       "orders_payment_fulfillment_gate_check",
-      sql`${t.paymentMethod} = 'cod' OR ${t.paymentStatus} = 'paid' OR ${t.orderStatus} IN ('pending', 'cancelled')`,
+      sql`${t.paymentMethod} = 'cod' OR ${t.paymentStatus} = 'paid' OR (${t.paymentStatus} = 'refunded' AND ${t.orderStatus} IN ('cancelled', 'returned')) OR ${t.orderStatus} IN ('pending', 'cancelled')`,
     ),
     check(
       "orders_cod_mfs_null_check",
-      sql`${t.paymentMethod} <> 'cod' OR (${t.mfsProvider} IS NULL AND ${t.mfsReceiverNumber} IS NULL AND ${t.mfsSenderPhone} IS NULL AND ${t.mfsTrxId} IS NULL AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL AND ${t.paymentStatus} IN ('unpaid', 'paid'))`,
+      sql`${t.paymentMethod} <> 'cod' OR (${t.mfsProvider} IS NULL AND ${t.mfsReceiverNumber} IS NULL AND ${t.mfsSenderPhone} IS NULL AND ${t.mfsTrxId} IS NULL AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL AND ${t.reservationExpiresAt} IS NULL AND ${t.gatewayProvider} IS NULL AND ${t.gatewayTranId} IS NULL AND ${t.gatewayValId} IS NULL AND ${t.gatewaySessionKey} IS NULL AND ${t.gatewayUrl} IS NULL AND ${t.latePaymentFlaggedAt} IS NULL AND ${t.refundedAt} IS NULL AND ${t.refundedBy} IS NULL AND ${t.paymentStatus} IN ('unpaid', 'paid'))`,
     ),
     check(
       "orders_manual_mfs_fields_check",
-      sql`${t.paymentMethod} <> 'manual_mfs' OR (${t.totalPaisa} > 0 AND ${t.mfsProvider} IN ('bkash', 'nagad', 'rocket') AND ${t.mfsReceiverNumber} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsSenderPhone} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsTrxId} = upper(btrim(${t.mfsTrxId})) AND ${t.mfsTrxId} ~ '^[A-Z0-9]{6,32}$' AND ${t.paymentStatus} IN ('pending_verification', 'paid', 'rejected') AND ((${t.paymentStatus} = 'paid' AND ${t.mfsVerifiedAt} IS NOT NULL) OR (${t.paymentStatus} <> 'paid' AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL)))`,
+      sql`${t.paymentMethod} <> 'manual_mfs' OR (${t.totalPaisa} > 0 AND ${t.mfsProvider} IN ('bkash', 'nagad', 'rocket') AND ${t.mfsReceiverNumber} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsSenderPhone} ~ '^01[3-9][0-9]{8}$' AND ${t.mfsTrxId} = upper(btrim(${t.mfsTrxId})) AND ${t.mfsTrxId} ~ '^[A-Z0-9]{6,32}$' AND ${t.paymentStatus} IN ('pending_verification', 'paid', 'rejected') AND ((${t.paymentStatus} = 'paid' AND ${t.mfsVerifiedAt} IS NOT NULL) OR (${t.paymentStatus} <> 'paid' AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL)) AND ${t.reservationExpiresAt} IS NULL AND ${t.gatewayProvider} IS NULL AND ${t.gatewayTranId} IS NULL AND ${t.gatewayValId} IS NULL AND ${t.gatewaySessionKey} IS NULL AND ${t.gatewayUrl} IS NULL AND ${t.latePaymentFlaggedAt} IS NULL AND ${t.refundedAt} IS NULL AND ${t.refundedBy} IS NULL)`,
+    ),
+    check(
+      "orders_byog_sslcommerz_fields_check",
+      sql`${t.paymentMethod} <> 'byog_sslcommerz' OR (${t.totalPaisa} > 0 AND ${t.mfsProvider} IS NULL AND ${t.mfsReceiverNumber} IS NULL AND ${t.mfsSenderPhone} IS NULL AND ${t.mfsTrxId} IS NULL AND ${t.mfsVerifiedAt} IS NULL AND ${t.mfsVerifiedBy} IS NULL AND ${t.gatewayProvider} = 'sslcommerz' AND ${t.gatewayTranId} IS NOT NULL AND ${t.reservationExpiresAt} IS NOT NULL AND ${t.paymentStatus} IN ('pending_payment', 'paid', 'refunded') AND (${t.paymentStatus} NOT IN ('paid', 'refunded') OR ${t.gatewayValId} IS NOT NULL) AND ((${t.paymentStatus} = 'refunded' AND ${t.refundedAt} IS NOT NULL) OR (${t.paymentStatus} <> 'refunded' AND ${t.refundedAt} IS NULL AND ${t.refundedBy} IS NULL)))`,
     ),
     check("orders_subtotal_paisa_check", sql`${t.subtotalPaisa} >= 0`),
     check(

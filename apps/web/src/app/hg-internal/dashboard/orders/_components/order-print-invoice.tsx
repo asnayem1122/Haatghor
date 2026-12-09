@@ -119,8 +119,10 @@ export function OrderPrintInvoice({
               MFS: {order.mfsProvider.toUpperCase()} · {order.mfsTrxId}
             </p>
           )}
-          <p className="font-semibold">
-            COD Collect: {formatBdtFromPaisa(codCollectiblePaisa, "en")}
+          <p className="font-semibold" data-testid="print-invoice-cod-collect">
+            {order.paymentStatus === "unpaid"
+              ? `COD Collect: ${formatBdtFromPaisa(codCollectiblePaisa, "en")}`
+              : `COD Collect: ${formatBdtFromPaisa(0, "en")} (Non-COD / ${order.paymentStatus})`}
           </p>
           {trackingCode && (
             <p className="font-mono font-semibold">Tracking: {trackingCode}</p>

@@ -50,7 +50,7 @@ export const orderEvents = pgTable(
     }).onDelete("cascade"),
     check(
       "order_events_actor_type_check",
-      sql`${t.actorType} IN ('customer', 'merchant', 'webhook')`,
+      sql`${t.actorType} IN ('customer', 'merchant', 'webhook', 'system')`,
     ),
     ...createTenantRlsPolicies("order_events", t.tenantId),
   ],

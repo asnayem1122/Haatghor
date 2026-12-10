@@ -78,7 +78,12 @@ function isAllowedApiHostPath(pathname: string): boolean {
 
 export function getInternalRewriteOrigin(
   port: string = process.env.PORT || "3000",
+  requestOrigin?: string,
 ): string {
+  if (process.env.VERCEL === "1" && requestOrigin !== undefined) {
+    return new URL(requestOrigin).origin;
+  }
+
   const rawHostname = process.env.HOSTNAME?.trim() || "localhost";
   const hostname = rawHostname === "0.0.0.0" ? "127.0.0.1" : rawHostname;
   const resolvedPort = port.trim() || "3000";
@@ -107,7 +112,10 @@ function internalRewrite(
   // treating multi-tenant Host headers as external HTTP proxy rewrites.
   const destinationUrl = new URL(
     internalPath,
-    getInternalRewriteOrigin(),
+    getInternalRewriteOrigin(
+      process.env.PORT || "3000",
+      request.nextUrl.origin,
+    ),
   );
 
   return NextResponse.rewrite(destinationUrl, {

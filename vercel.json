@@ -1,0 +1,45 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "apps/web",
+      "framework": "nextjs"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ],
+  "daemons": {
+    "worker": {
+      "root": ".",
+      "entrypoint": "apps/worker/Dockerfile",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "web",
+          "format": "url",
+          "env": "WEB_INTERNAL_ORIGIN"
+        }
+      ],
+      "livenessProbe": {
+        "httpGet": {
+          "port": 3001,
+          "path": "/healthz"
+        },
+        "initialDelaySeconds": 15,
+        "periodSeconds": 10,
+        "timeoutSeconds": 3,
+        "failureThreshold": 3,
+        "successThreshold": 1
+      },
+      "instances": {
+        "sin1": 1
+      }
+    }
+  }
+}

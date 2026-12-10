@@ -1,9 +1,14 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listCategories } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { CategoriesManager } from "./_components/categories-manager";
+
+export const metadata: Metadata = {
+  title: "Categories",
+};
 
 async function CategoriesPageContent() {
   const loaded = await loadDashboardSessionOrRedirect();

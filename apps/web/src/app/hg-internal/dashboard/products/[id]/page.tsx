@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
@@ -11,6 +12,10 @@ import { createS3StorageAdapterFromEnv } from "@haatghor/storage";
 import { DashboardShell } from "../../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../../_lib/dashboard-loader";
 import { ProductDetailEditor } from "./_components/product-detail-editor";
+
+export const metadata: Metadata = {
+  title: "Edit Product",
+};
 
 async function ProductDetailContent({
   params,

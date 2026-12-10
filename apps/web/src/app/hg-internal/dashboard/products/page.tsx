@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { listCategories, listProducts } from "@haatghor/db/service";
 import { withTenant } from "@haatghor/db/tenant";
 import { DashboardShell } from "../_components/dashboard-shell";
 import { loadDashboardSessionOrRedirect } from "../_lib/dashboard-loader";
 import { ProductsManager } from "./_components/products-manager";
+
+export const metadata: Metadata = {
+  title: "Products",
+  description: "Manage bilingual catalog items, variants, media, and volume bundles.",
+};
 
 async function ProductsPageContent() {
   const loaded = await loadDashboardSessionOrRedirect();
@@ -14,10 +20,8 @@ async function ProductsPageContent() {
   const { products, categories } = await withTenant(
     session.tenantId,
     async (tx) => {
-      const [prods, cats] = await Promise.all([
-        listProducts(tx, session.tenantId, { limit: 100 }),
-        listCategories(tx, session.tenantId),
-      ]);
+      const prods = await listProducts(tx, session.tenantId, { limit: 100 });
+      const cats = await listCategories(tx, session.tenantId);
       return { products: prods, categories: cats };
     },
   );

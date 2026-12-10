@@ -408,6 +408,7 @@ export function CheckoutForm({
               id="checkout-name"
               data-testid="checkout-name"
               type="text"
+              autoComplete="name"
               required
               minLength={2}
               maxLength={80}
@@ -436,6 +437,7 @@ export function CheckoutForm({
               data-testid="checkout-phone"
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
               required
               value={customerPhone}
               onChange={(event) => {
@@ -491,6 +493,7 @@ export function CheckoutForm({
             <textarea
               id="checkout-address"
               data-testid="checkout-address"
+              autoComplete="street-address"
               required
               minLength={5}
               maxLength={300}
@@ -557,7 +560,7 @@ export function CheckoutForm({
         </div>
 
         <aside
-          className="space-y-4 border p-5"
+          className="space-y-4 border p-5 shadow-xs lg:sticky lg:top-24 lg:self-start"
           style={{
             backgroundColor: "var(--hg-surface-muted)",
             borderColor: "var(--hg-border)",

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
   getTenantCourierConfigMasked,
@@ -17,6 +18,11 @@ import { CustomDomainsEditor } from "./_components/custom-domains-editor";
 import { GatewaySettingsEditor } from "./_components/gateway-settings-editor";
 import { PaymentSettingsEditor } from "./_components/payment-settings-editor";
 import { ThemeSettingsEditor } from "./_components/theme-settings-editor";
+
+export const metadata: Metadata = {
+  title: "Store Settings",
+  description: "Configure storefront theme, MFS, SSLCommerz, Steadfast courier, and custom domains.",
+};
 
 async function SettingsPageContent() {
   const loaded = await loadDashboardSessionOrRedirect();
@@ -90,77 +96,116 @@ async function SettingsPageContent() {
       tenantStatus={session.tenantStatus}
       organizations={organizations}
     >
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold">Theme & Store Settings</h1>
+      <header className="mb-4">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Theme &amp; Store Settings
+        </h1>
+        <p className="mt-1 text-sm text-[#16211D]/70">
+          Manage storefront identity, Manual MFS numbers, SSLCommerz BYOG,
+          Steadfast courier dispatch, and verified custom domains.
+        </p>
       </header>
+
+      {/* Sticky Anchor Jump-Nav keeping all 5 sections visible in DOM */}
+      <nav
+        aria-label="Settings sections"
+        className="sticky top-0 z-20 mb-6 flex gap-2 overflow-x-auto rounded-xl border border-[#E5E0D8] bg-white/95 p-2 backdrop-blur-sm"
+      >
+        {[
+          { href: "#theme", label: "Theme & Profile" },
+          { href: "#mfs", label: "Manual MFS" },
+          { href: "#sslcommerz", label: "SSLCommerz BYOG" },
+          { href: "#courier", label: "Steadfast Courier" },
+          { href: "#domains", label: "Custom Domains" },
+        ].map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="shrink-0 rounded-lg border border-[#E5E0D8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45] hover:text-[#0F5D45]"
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
       <div className="space-y-6">
-        <ThemeSettingsEditor
-          initialProfile={{
-            displayName: data.profile.displayName,
-            tagline: data.profile.tagline,
-            themePreset: data.profile.themePreset,
-            accentHex: data.profile.accentHex,
-            defaultLocale: data.profile.defaultLocale,
-            supportPhone: data.profile.supportPhone,
-            storeAddress: data.profile.storeAddress,
-          }}
-          initialLogoUrl={logoUrl}
-          canEdit={canEditProfile}
-        />
+        <section id="theme" className="scroll-mt-16">
+          <ThemeSettingsEditor
+            initialProfile={{
+              displayName: data.profile.displayName,
+              tagline: data.profile.tagline,
+              themePreset: data.profile.themePreset,
+              accentHex: data.profile.accentHex,
+              defaultLocale: data.profile.defaultLocale,
+              supportPhone: data.profile.supportPhone,
+              storeAddress: data.profile.storeAddress,
+            }}
+            initialLogoUrl={logoUrl}
+            canEdit={canEditProfile}
+          />
+        </section>
 
         {canViewPaymentAndCourier && data.courierConfig ? (
           <>
-            <PaymentSettingsEditor
-              initialConfigs={data.paymentConfigs.map((c) => ({
-                provider: c.provider as MfsProvider,
-                accountNumber: c.accountNumber,
-                accountType: c.accountType as MfsAccountType,
-                instructionsEn: c.instructionsEn,
-                instructionsBn: c.instructionsBn,
-                isActive: c.isActive,
-              }))}
-              isOwner={isOwner}
-              isActiveTenant={isActiveTenant}
-            />
-            <GatewaySettingsEditor
-              tenantId={session.tenantId}
-              initialConfig={{
-                configured: data.gatewayConfig.configured,
-                provider: data.gatewayConfig.provider,
-                isSandbox: data.gatewayConfig.isSandbox,
-                isActive: data.gatewayConfig.isActive,
-                storeIdLast4: data.gatewayConfig.storeIdLast4,
-                storePasswdLast4: data.gatewayConfig.storePasswdLast4,
-              }}
-              isOwner={isOwner}
-              isActiveTenant={isActiveTenant}
-            />
-            <CourierSettingsEditor
-              tenantId={session.tenantId}
-              initialConfig={{
-                configured: data.courierConfig.configured,
-                provider: data.courierConfig.provider,
-                isActive: data.courierConfig.isActive,
-                apiKeyLast4: data.courierConfig.apiKeyLast4,
-                secretKeyLast4: data.courierConfig.secretKeyLast4,
-                webhookSecretLast4: data.courierConfig.webhookSecretLast4,
-              }}
-              isOwner={isOwner}
-              isActiveTenant={isActiveTenant}
-            />
-            <CustomDomainsEditor
-              initialDomains={data.tenantDomains.map((d) => ({
-                id: d.id,
-                hostname: d.hostname,
-                verificationToken: d.verificationToken,
-                verifiedAt: d.verifiedAt?.toISOString() ?? null,
-                lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
-                lastError: d.lastError,
-              }))}
-              expectedCnameTarget={expectedCnameTarget}
-              isOwner={isOwner}
-              isActiveTenant={isActiveTenant}
-            />
+            <section id="mfs" className="scroll-mt-16">
+              <PaymentSettingsEditor
+                initialConfigs={data.paymentConfigs.map((c) => ({
+                  provider: c.provider as MfsProvider,
+                  accountNumber: c.accountNumber,
+                  accountType: c.accountType as MfsAccountType,
+                  instructionsEn: c.instructionsEn,
+                  instructionsBn: c.instructionsBn,
+                  isActive: c.isActive,
+                }))}
+                isOwner={isOwner}
+                isActiveTenant={isActiveTenant}
+              />
+            </section>
+            <section id="sslcommerz" className="scroll-mt-16">
+              <GatewaySettingsEditor
+                tenantId={session.tenantId}
+                initialConfig={{
+                  configured: data.gatewayConfig.configured,
+                  provider: data.gatewayConfig.provider,
+                  isSandbox: data.gatewayConfig.isSandbox,
+                  isActive: data.gatewayConfig.isActive,
+                  storeIdLast4: data.gatewayConfig.storeIdLast4,
+                  storePasswdLast4: data.gatewayConfig.storePasswdLast4,
+                }}
+                isOwner={isOwner}
+                isActiveTenant={isActiveTenant}
+              />
+            </section>
+            <section id="courier" className="scroll-mt-16">
+              <CourierSettingsEditor
+                tenantId={session.tenantId}
+                initialConfig={{
+                  configured: data.courierConfig.configured,
+                  provider: data.courierConfig.provider,
+                  isActive: data.courierConfig.isActive,
+                  apiKeyLast4: data.courierConfig.apiKeyLast4,
+                  secretKeyLast4: data.courierConfig.secretKeyLast4,
+                  webhookSecretLast4: data.courierConfig.webhookSecretLast4,
+                }}
+                isOwner={isOwner}
+                isActiveTenant={isActiveTenant}
+              />
+            </section>
+            <section id="domains" className="scroll-mt-16">
+              <CustomDomainsEditor
+                initialDomains={data.tenantDomains.map((d) => ({
+                  id: d.id,
+                  hostname: d.hostname,
+                  verificationToken: d.verificationToken,
+                  verifiedAt: d.verifiedAt?.toISOString() ?? null,
+                  lastCheckedAt: d.lastCheckedAt?.toISOString() ?? null,
+                  lastError: d.lastError,
+                }))}
+                expectedCnameTarget={expectedCnameTarget}
+                isOwner={isOwner}
+                isActiveTenant={isActiveTenant}
+              />
+            </section>
           </>
         ) : (
           <section

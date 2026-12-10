@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -21,6 +22,10 @@ import {
   OrderDetailClient,
   type SerializedOrderDetail,
 } from "../_components/order-detail-client";
+
+export const metadata: Metadata = {
+  title: "Order Details",
+};
 
 const uuidSchema = z.string().uuid();
 

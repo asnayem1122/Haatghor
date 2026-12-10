@@ -331,7 +331,7 @@ export function CartView({
 
         {/* Summary & Estimator */}
         <aside
-          className="space-y-4 border p-5"
+          className="space-y-4 border p-5 shadow-xs lg:sticky lg:top-24 lg:self-start"
           style={{
             backgroundColor: "var(--hg-surface-muted)",
             borderColor: "var(--hg-border)",
@@ -498,11 +498,38 @@ export function CartView({
 
               {quote.amountToFreeShippingPaisa !== null &&
               quote.amountToFreeShippingPaisa > 0 ? (
-                <p className="text-xs" style={{ color: "var(--hg-ink-muted)" }}>
-                  {copy.cart.freeShippingPromptPrefix}{" "}
-                  {formatBdtFromPaisa(quote.amountToFreeShippingPaisa, locale)}{" "}
-                  {copy.cart.freeShippingPromptSuffix}
-                </p>
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-xs" style={{ color: "var(--hg-ink-muted)" }}>
+                    {copy.cart.freeShippingPromptPrefix}{" "}
+                    {formatBdtFromPaisa(quote.amountToFreeShippingPaisa, locale)}{" "}
+                    {copy.cart.freeShippingPromptSuffix}
+                  </p>
+                  <div
+                    className="h-1.5 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: "var(--hg-border)" }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        backgroundColor: "var(--hg-accent)",
+                        width: `${String(
+                          Math.min(
+                            92,
+                            Math.max(
+                              12,
+                              Math.round(
+                                (quote.discountedMerchandisePaisa /
+                                  (quote.discountedMerchandisePaisa +
+                                    quote.amountToFreeShippingPaisa)) *
+                                  100,
+                              ),
+                            ),
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
               ) : null}
 
               <div

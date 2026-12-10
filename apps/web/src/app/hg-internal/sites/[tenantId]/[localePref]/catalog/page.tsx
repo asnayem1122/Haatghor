@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { z } from "zod";
 import { searchActiveStorefrontCatalog, withTenant } from "@haatghor/db";
 import {
   catalogSearchQuerySchema,
@@ -9,18 +11,60 @@ import {
 import { getPublicMediaUrl } from "@haatghor/storage";
 import { STOREFRONT_THEME_TOKENS } from "@haatghor/ui";
 import { getStorefrontCatalogCached } from "@/lib/storefront-cache";
-import { requireActiveStorefrontContext } from "@/lib/storefront-context";
+import {
+  requireActiveStorefrontContext,
+  resolveCachedStorefrontShell,
+} from "@/lib/storefront-context";
 import {
   CatalogGrid,
   type StorefrontGridCardItem,
 } from "../_components/catalog-grid";
+
+const catalogSortSchema = z
+  .enum(["featured", "price_asc", "price_desc"])
+  .optional()
+  .default("featured");
+
+type CatalogSort = z.infer<typeof catalogSortSchema>;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ tenantId: string; localePref: string }>;
+}): Promise<Metadata> {
+  const { tenantId, localePref } = await params;
+  const ctx = await resolveCachedStorefrontShell(tenantId, localePref);
+  const copy = STOREFRONT_COPY[ctx.effectiveLocale];
+  return {
+    title: { absolute: `${copy.nav.catalog} | ${ctx.profile.displayName}` },
+  };
+}
+
+function buildCatalogHref(options: {
+  q?: string | undefined;
+  category?: string | undefined;
+  sort?: CatalogSort | undefined;
+}): string {
+  const sp = new URLSearchParams();
+  if (options.q) {
+    sp.set("q", options.q);
+  }
+  if (options.category) {
+    sp.set("category", options.category);
+  }
+  if (options.sort && options.sort !== "featured") {
+    sp.set("sort", options.sort);
+  }
+  const qs = sp.toString();
+  return qs ? `/catalog?${qs}` : "/catalog";
+}
 
 async function CatalogContent({
   params,
   searchParams,
 }: {
   params: Promise<{ tenantId: string; localePref: string }>;
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; sort?: string }>;
 }) {
   const { tenantId, localePref } = await params;
   const rawSearch = await searchParams;
@@ -40,6 +84,8 @@ async function CatalogContent({
   const activeCategory = parsedQuery.success
     ? parsedQuery.data.category
     : undefined;
+  const parsedSort = catalogSortSchema.safeParse(rawSearch.sort);
+  const sort: CatalogSort = parsedSort.success ? parsedSort.data : "featured";
 
   const catalog = await getStorefrontCatalogCached(ctx.tenantId);
 
@@ -72,25 +118,50 @@ async function CatalogContent({
       (product) => product.categorySlug === activeCategory,
     );
   } else {
-    displayProducts = catalog.products;
+    displayProducts = [...catalog.products];
   }
+
+  if (sort === "price_asc") {
+    displayProducts = [...displayProducts].sort(
+      (a, b) => (a.minPricePaisa ?? 0) - (b.minPricePaisa ?? 0),
+    );
+  } else if (sort === "price_desc") {
+    displayProducts = [...displayProducts].sort(
+      (a, b) => (b.minPricePaisa ?? 0) - (a.minPricePaisa ?? 0),
+    );
+  }
+
+  const hasActiveFilters = Boolean(q || activeCategory || sort !== "featured");
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <h1
-          className={`text-2xl sm:text-3xl ${tokens.headingClass}`}
-          style={{
-            color: "var(--hg-ink)",
-            fontFamily: "var(--hg-font-display)",
-          }}
-        >
-          {copy.catalog.title}
-        </h1>
+        <div>
+          <h1
+            className={`text-2xl sm:text-3xl ${tokens.headingClass}`}
+            style={{
+              color: "var(--hg-ink)",
+              fontFamily: "var(--hg-font-display)",
+            }}
+          >
+            {copy.catalog.title}
+          </h1>
+          <p className="mt-1 text-xs font-medium" style={{ color: "var(--hg-ink-muted)" }}>
+            {String(displayProducts.length)}{" "}
+            {ctx.effectiveLocale === "bn" ? "টি পণ্য পাওয়া গেছে" : "products"}
+          </p>
+        </div>
 
-        <form action="/catalog" method="GET" className="flex w-full gap-2 sm:w-auto sm:min-w-[20rem]">
+        <form
+          action="/catalog"
+          method="GET"
+          className="flex w-full gap-2 sm:w-auto sm:min-w-[20rem]"
+        >
           {activeCategory ? (
             <input type="hidden" name="category" value={activeCategory} />
+          ) : null}
+          {sort !== "featured" ? (
+            <input type="hidden" name="sort" value={sort} />
           ) : null}
           <input
             type="search"
@@ -109,7 +180,7 @@ async function CatalogContent({
           <button
             type="submit"
             data-testid="catalog-search-submit"
-            className="px-4 py-2 text-sm font-semibold"
+            className="px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90"
             style={{
               backgroundColor: "var(--hg-accent)",
               color: "var(--hg-accent-fg)",
@@ -121,63 +192,122 @@ async function CatalogContent({
         </form>
       </div>
 
-      {/* Category Filter Chips */}
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={q ? `/catalog?q=${encodeURIComponent(q)}` : "/catalog"}
-          className="border px-3 py-1.5 text-xs font-semibold"
-          style={
-            !activeCategory
-              ? {
-                  backgroundColor: "var(--hg-accent)",
-                  color: "var(--hg-accent-fg)",
-                  borderColor: "var(--hg-accent)",
-                  borderRadius: "var(--hg-button-radius)",
+      {/* Category Filter Chips + Sort Links */}
+      <div className="flex flex-col justify-between gap-3 border-b pb-4 sm:flex-row sm:items-center" style={{ borderColor: "var(--hg-border)" }}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={buildCatalogHref({ q, sort })}
+            className="border px-3 py-1.5 text-xs font-semibold"
+            style={
+              !activeCategory
+                ? {
+                    backgroundColor: "var(--hg-accent)",
+                    color: "var(--hg-accent-fg)",
+                    borderColor: "var(--hg-accent)",
+                    borderRadius: "var(--hg-button-radius)",
+                  }
+                : {
+                    backgroundColor: "var(--hg-surface)",
+                    color: "var(--hg-ink)",
+                    borderColor: "var(--hg-border)",
+                    borderRadius: "var(--hg-button-radius)",
+                  }
+            }
+          >
+            {copy.catalog.allCategories}
+          </Link>
+          {catalog.categories.map((category) => {
+            const isSelected = activeCategory === category.slug;
+            return (
+              <Link
+                key={category.id}
+                href={buildCatalogHref({ q, category: category.slug, sort })}
+                className="border px-3 py-1.5 text-xs font-semibold"
+                style={
+                  isSelected
+                    ? {
+                        backgroundColor: "var(--hg-accent)",
+                        color: "var(--hg-accent-fg)",
+                        borderColor: "var(--hg-accent)",
+                        borderRadius: "var(--hg-button-radius)",
+                      }
+                    : {
+                        backgroundColor: "var(--hg-surface)",
+                        color: "var(--hg-ink)",
+                        borderColor: "var(--hg-border)",
+                        borderRadius: "var(--hg-button-radius)",
+                      }
                 }
-              : {
-                  backgroundColor: "var(--hg-surface)",
-                  color: "var(--hg-ink)",
-                  borderColor: "var(--hg-border)",
-                  borderRadius: "var(--hg-button-radius)",
-                }
-          }
-        >
-          {copy.catalog.allCategories}
-        </Link>
-        {catalog.categories.map((category) => {
-          const isSelected = activeCategory === category.slug;
-          const href = q
-            ? `/catalog?category=${category.slug}&q=${encodeURIComponent(q)}`
-            : `/catalog?category=${category.slug}`;
-          return (
+              >
+                {pickLocalizedText(
+                  ctx.effectiveLocale,
+                  category.nameEn,
+                  category.nameBn,
+                )}
+              </Link>
+            );
+          })}
+          {hasActiveFilters ? (
             <Link
-              key={category.id}
-              href={href}
-              className="border px-3 py-1.5 text-xs font-semibold"
+              href="/catalog"
+              className="px-2 py-1 text-xs font-medium underline"
+              style={{ color: "var(--hg-ink-muted)" }}
+            >
+              {ctx.effectiveLocale === "bn" ? "ফিল্টার মুছুন" : "Clear filters"}
+            </Link>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span style={{ color: "var(--hg-ink-muted)" }}>
+            {ctx.effectiveLocale === "bn" ? "সাজান:" : "Sort:"}
+          </span>
+          {(
+            [
+              {
+                key: "featured",
+                label: ctx.effectiveLocale === "bn" ? "জনপ্রিয়" : "Featured",
+              },
+              {
+                key: "price_asc",
+                label:
+                  ctx.effectiveLocale === "bn" ? "কম দাম" : "Price: Low-High",
+              },
+              {
+                key: "price_desc",
+                label:
+                  ctx.effectiveLocale === "bn" ? "বেশি দাম" : "Price: High-Low",
+              },
+            ] as const
+          ).map((opt) => (
+            <Link
+              key={opt.key}
+              href={buildCatalogHref({
+                q,
+                category: activeCategory,
+                sort: opt.key,
+              })}
+              className="border px-2.5 py-1 font-medium"
               style={
-                isSelected
+                sort === opt.key
                   ? {
-                      backgroundColor: "var(--hg-accent)",
-                      color: "var(--hg-accent-fg)",
+                      backgroundColor: "var(--hg-surface-muted)",
                       borderColor: "var(--hg-accent)",
                       borderRadius: "var(--hg-button-radius)",
+                      color: "var(--hg-ink)",
                     }
                   : {
                       backgroundColor: "var(--hg-surface)",
-                      color: "var(--hg-ink)",
                       borderColor: "var(--hg-border)",
                       borderRadius: "var(--hg-button-radius)",
+                      color: "var(--hg-ink-muted)",
                     }
               }
             >
-              {pickLocalizedText(
-                ctx.effectiveLocale,
-                category.nameEn,
-                category.nameBn,
-              )}
+              {opt.label}
             </Link>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
       <CatalogGrid
@@ -194,7 +324,7 @@ export default function StorefrontCatalogPage({
   searchParams,
 }: {
   params: Promise<{ tenantId: string; localePref: string }>;
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; sort?: string }>;
 }) {
   return (
     <Suspense

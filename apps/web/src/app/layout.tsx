@@ -3,10 +3,16 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Haatghor",
+  title: {
+    default: "Haatghor",
+    template: "%s | Haatghor",
+  },
   description: "Multi-tenant commerce platform for Bangladeshi merchants.",
   icons: {
     icon: [
+      {
+        url: "/favicon.ico",
+      },
       {
         url: "/brand/haatghor-favicon.svg",
         type: "image/svg+xml",

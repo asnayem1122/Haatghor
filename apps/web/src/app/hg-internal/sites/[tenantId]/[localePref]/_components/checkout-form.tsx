@@ -386,7 +386,7 @@ export function CheckoutForm({
         onSubmit={(event) => {
           void handleSubmit(event);
         }}
-        className="grid gap-6 lg:grid-cols-3"
+        className="grid gap-6 lg:grid-cols-3 lg:items-start"
       >
         <div
           className="space-y-4 border p-5 lg:col-span-2"

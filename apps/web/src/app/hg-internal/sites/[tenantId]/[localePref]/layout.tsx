@@ -71,6 +71,7 @@ async function StorefrontShell({
       <StorefrontFooter
         displayName={ctx.profile.displayName}
         tagline={ctx.profile.tagline}
+        locale={ctx.effectiveLocale}
       />
     </div>
   );

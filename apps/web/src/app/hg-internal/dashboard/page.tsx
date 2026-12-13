@@ -122,19 +122,19 @@ async function DashboardOverviewContent() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/products"
-            className="rounded-lg bg-[#0F5D45] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0B4A37]"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B4A37]"
           >
             + Add Product
           </Link>
           <Link
             href="/orders"
-            className="rounded-lg border border-[#D8D0C5] bg-white px-3.5 py-2 text-xs font-semibold text-[#16211D] transition hover:bg-[#FAF7F2]"
+            className="inline-flex min-h-[40px] items-center rounded-lg border border-[#D8D0C5] bg-white px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:bg-[#FAF7F2]"
           >
             Process Orders
           </Link>
           <Link
             href="/settings#mfs"
-            className="rounded-lg border border-[#D8D0C5] bg-white px-3.5 py-2 text-xs font-semibold text-[#16211D] transition hover:bg-[#FAF7F2]"
+            className="inline-flex min-h-[40px] items-center rounded-lg border border-[#D8D0C5] bg-white px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:bg-[#FAF7F2]"
           >
             Configure Payments
           </Link>
@@ -165,7 +165,7 @@ async function DashboardOverviewContent() {
           </p>
           <Link
             href="/orders"
-            className="mt-1 inline-block text-xs font-medium text-[#0F5D45] underline"
+            className="mt-1 inline-flex min-h-[40px] items-center text-xs font-medium text-[#0F5D45] underline"
           >
             View queue
           </Link>
@@ -225,7 +225,7 @@ async function DashboardOverviewContent() {
           </div>
           <Link
             href="/orders"
-            className="text-xs font-semibold text-[#0F5D45] underline"
+            className="inline-flex min-h-[40px] items-center text-xs font-semibold text-[#0F5D45] underline"
           >
             All orders →
           </Link>
@@ -254,7 +254,7 @@ async function DashboardOverviewContent() {
                     <td className="py-3 pr-4 font-mono text-xs font-semibold">
                       <Link
                         href={`/orders/${order.id}`}
-                        className="text-[#0F5D45] underline-offset-4 hover:underline"
+                        className="inline-flex min-h-[40px] items-center text-[#0F5D45] underline-offset-4 hover:underline"
                       >
                         {order.orderNumber}
                       </Link>
@@ -290,9 +290,9 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-[#FAF7F2] text-sm text-[#16211D]/70">
+        <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] text-sm text-[#16211D]/70">
           Loading merchant dashboard...
-        </main>
+        </div>
       }
     >
       <DashboardOverviewContent />

@@ -168,9 +168,9 @@ export default function OrderDetailPage({
   return (
     <Suspense
       fallback={
-        <main className="p-8 text-sm text-[#16211D]/70">
+        <div className="min-h-screen bg-[#FAF7F2] p-8 text-sm text-[#16211D]/70">
           Loading order details...
-        </main>
+        </div>
       }
     >
       <OrderDetailPageContent params={params} />

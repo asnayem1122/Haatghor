@@ -1,4 +1,5 @@
 import type { StoreLocale } from "@haatghor/shared";
+import { connection } from "next/server";
 import { getLiveProductVariantStock, withTenant } from "@haatghor/db";
 import { LiveStockHydrator } from "@/lib/live-stock-store";
 
@@ -26,6 +27,7 @@ export async function ProductStockIsland({
   defaultVariantId: string | null;
   locale: StoreLocale;
 }) {
+  await connection();
   const stockMap = await withTenant(tenantId, (tx) =>
     getLiveProductVariantStock(tx, tenantId, productId),
   );

@@ -134,7 +134,7 @@ async function StorefrontHomeContent({
               maxLength={100}
               placeholder={copy.catalog.searchPlaceholder}
               aria-label={copy.catalog.searchPlaceholder}
-              className="min-w-0 flex-1 border px-3.5 py-2.5 text-sm"
+              className="min-h-[42px] min-w-0 flex-1 border px-3.5 py-2.5 text-sm"
               style={{
                 backgroundColor: "var(--hg-surface)",
                 borderColor: "var(--hg-border)",
@@ -144,7 +144,7 @@ async function StorefrontHomeContent({
             />
             <button
               type="submit"
-              className="px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90"
+              className="min-h-[42px] px-5 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--hg-accent)",
                 color: "var(--hg-accent-fg)",
@@ -158,7 +158,7 @@ async function StorefrontHomeContent({
           <div className="flex flex-wrap items-center gap-4 pt-1">
             <Link
               href="/catalog"
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border transition-opacity hover:opacity-85"
+              className="inline-flex min-h-[40px] items-center gap-1.5 border px-4 py-2 text-xs font-semibold transition-opacity hover:opacity-85"
               style={{
                 backgroundColor: "var(--hg-surface)",
                 borderColor: "var(--hg-border)",
@@ -332,7 +332,7 @@ async function StorefrontHomeContent({
             </h2>
             <Link
               href="/catalog"
-              className="text-xs font-semibold underline"
+              className="inline-flex min-h-[40px] items-center text-xs font-semibold underline"
               style={{ color: "var(--hg-ink-muted)" }}
             >
               {copy.home.viewAll}
@@ -343,7 +343,7 @@ async function StorefrontHomeContent({
               <Link
                 key={category.id}
                 href={`/catalog?category=${category.slug}`}
-                className="border px-4 py-2 text-sm font-medium transition-opacity hover:opacity-80"
+                className="inline-flex min-h-[40px] items-center border px-4 py-2 text-sm font-medium transition-opacity hover:opacity-80"
                 style={{
                   backgroundColor: "var(--hg-surface)",
                   borderColor: "var(--hg-border)",
@@ -373,7 +373,7 @@ async function StorefrontHomeContent({
           </h2>
           <Link
             href="/catalog"
-            className="text-sm font-semibold underline"
+            className="inline-flex min-h-[40px] items-center text-sm font-semibold underline"
             style={{ color: "var(--hg-ink-muted)" }}
           >
             {copy.home.viewAll}

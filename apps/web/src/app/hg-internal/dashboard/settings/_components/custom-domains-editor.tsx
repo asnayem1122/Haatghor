@@ -174,7 +174,7 @@ export function CustomDomainsEditor({
             type="submit"
             data-testid="domain-add-btn"
             disabled={!canEdit || submitting}
-            className="rounded-lg bg-[#0F5D45] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
             {submitting ? "Adding..." : "Add Domain"}
           </button>

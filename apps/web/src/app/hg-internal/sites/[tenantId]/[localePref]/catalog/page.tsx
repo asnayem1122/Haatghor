@@ -148,14 +148,18 @@ async function CatalogContent({
           </h1>
           <p className="mt-1 text-xs font-medium" style={{ color: "var(--hg-ink-muted)" }}>
             {String(displayProducts.length)}{" "}
-            {ctx.effectiveLocale === "bn" ? "টি পণ্য পাওয়া গেছে" : "products"}
+            {ctx.effectiveLocale === "bn"
+              ? "টি পণ্য পাওয়া গেছে"
+              : displayProducts.length === 1
+                ? "product"
+                : "products"}
           </p>
         </div>
 
         <form
           action="/catalog"
           method="GET"
-          className="flex w-full gap-2 sm:w-auto sm:min-w-[20rem]"
+          className="flex w-full gap-2 sm:w-auto sm:min-w-[23rem] md:min-w-[26rem]"
         >
           {activeCategory ? (
             <input type="hidden" name="category" value={activeCategory} />
@@ -170,7 +174,7 @@ async function CatalogContent({
             maxLength={100}
             data-testid="catalog-search-input"
             placeholder={copy.catalog.searchPlaceholder}
-            className="min-w-0 flex-1 border px-3 py-2 text-sm"
+            className="min-h-[40px] min-w-0 flex-1 border px-3 py-2 text-sm"
             style={{
               backgroundColor: "var(--hg-surface)",
               borderColor: "var(--hg-border)",
@@ -180,7 +184,7 @@ async function CatalogContent({
           <button
             type="submit"
             data-testid="catalog-search-submit"
-            className="px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90"
+            className="inline-flex min-h-[40px] items-center px-4 py-2 text-sm font-semibold transition-opacity hover:opacity-90"
             style={{
               backgroundColor: "var(--hg-accent)",
               color: "var(--hg-accent-fg)",
@@ -197,7 +201,7 @@ async function CatalogContent({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={buildCatalogHref({ q, sort })}
-            className="border px-3 py-1.5 text-xs font-semibold"
+            className="inline-flex min-h-[40px] items-center border px-3.5 py-2 text-xs font-semibold"
             style={
               !activeCategory
                 ? {
@@ -222,7 +226,7 @@ async function CatalogContent({
               <Link
                 key={category.id}
                 href={buildCatalogHref({ q, category: category.slug, sort })}
-                className="border px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex min-h-[40px] items-center border px-3.5 py-2 text-xs font-semibold"
                 style={
                   isSelected
                     ? {
@@ -250,7 +254,7 @@ async function CatalogContent({
           {hasActiveFilters ? (
             <Link
               href="/catalog"
-              className="px-2 py-1 text-xs font-medium underline"
+              className="inline-flex min-h-[40px] items-center px-2.5 py-1.5 text-xs font-medium underline"
               style={{ color: "var(--hg-ink-muted)" }}
             >
               {ctx.effectiveLocale === "bn" ? "ফিল্টার মুছুন" : "Clear filters"}
@@ -287,7 +291,7 @@ async function CatalogContent({
                 category: activeCategory,
                 sort: opt.key,
               })}
-              className="border px-2.5 py-1 font-medium"
+              className="inline-flex min-h-[40px] items-center border px-3 py-1.5 font-medium"
               style={
                 sort === opt.key
                   ? {

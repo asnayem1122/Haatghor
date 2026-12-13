@@ -30,11 +30,9 @@ export async function GET(
       if (!product) {
         return null;
       }
-      const [variants, media, bundles] = await Promise.all([
-        listVariantsByProduct(tx, session.tenantId, id),
-        listMediaByProduct(tx, session.tenantId, id),
-        listVolumeBundlesByProduct(tx, session.tenantId, id),
-      ]);
+      const variants = await listVariantsByProduct(tx, session.tenantId, id);
+      const media = await listMediaByProduct(tx, session.tenantId, id);
+      const bundles = await listVolumeBundlesByProduct(tx, session.tenantId, id);
       return { product, variants, media, bundles };
     });
 

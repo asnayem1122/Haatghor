@@ -88,7 +88,7 @@ export function CategoriesManager({
             />
             <button
               type="submit"
-              className="rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
+              className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
             >
               Add Category
             </button>

@@ -58,9 +58,9 @@ export default function ProductsPage() {
   return (
     <Suspense
       fallback={
-        <main className="p-8 text-sm text-[#16211D]/70">
+        <div className="min-h-screen bg-[#FAF7F2] p-8 text-sm text-[#16211D]/70">
           Loading products...
-        </main>
+        </div>
       }
     >
       <ProductsPageContent />

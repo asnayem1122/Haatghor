@@ -131,7 +131,7 @@ export default function MarketingPage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <a
             href="#top"
-            className="flex items-center gap-2.5 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A359]"
+            className="inline-flex min-h-[44px] items-center gap-2.5 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A359]"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
               <HaatghorLogoMark className="h-6 w-6" />
@@ -165,13 +165,13 @@ export default function MarketingPage() {
           <div className="flex items-center gap-2.5 sm:gap-3">
             <a
               href={signInUrl}
-              className="rounded-lg border border-white/20 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/10 sm:text-sm"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-white/20 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10 sm:text-sm"
             >
               Sign in
             </a>
             <a
               href={signUpUrl}
-              className="rounded-lg bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#9A3412] sm:px-4 sm:text-sm"
+              className="inline-flex min-h-[44px] items-center rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#9A3412] sm:text-sm"
             >
               Launch Store
             </a>
@@ -383,9 +383,9 @@ export default function MarketingPage() {
                 </div>
               </div>
 
-              {/* Overlapping Floating Mobile Payment & Dispatch Cards */}
-              <div className="mt-4 grid gap-3 sm:mt-0 sm:grid-cols-2 lg:pointer-events-none">
-                <div className="rounded-xl border border-[#D4A359]/35 bg-[#09120F]/95 p-3.5 shadow-xl backdrop-blur-sm sm:lg:absolute sm:lg:-bottom-6 sm:lg:left-6 sm:lg:w-64">
+              {/* Live Mobile Payment & Dispatch Telemetry Cards (unobstructed below mockup) */}
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#D4A359]/35 bg-[#09120F]/95 p-3.5 shadow-xl">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D4A359]">
                       Mobile Settlement
@@ -402,7 +402,7 @@ export default function MarketingPage() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-white/15 bg-[#0E1B16]/95 p-3.5 shadow-xl backdrop-blur-sm sm:lg:absolute sm:lg:-bottom-6 sm:lg:right-6 sm:lg:w-64">
+                <div className="rounded-xl border border-white/15 bg-[#0E1B16]/95 p-3.5 shadow-xl">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#86EFAC]">
                       Steadfast Webhook
@@ -505,13 +505,13 @@ export default function MarketingPage() {
               <div className="flex flex-wrap gap-3">
                 <a
                   href={kalamUrl}
-                  className="rounded-lg border border-[#D8D0C5] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45]"
+                  className="inline-flex min-h-[44px] items-center rounded-lg border border-[#D8D0C5] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45]"
                 >
                   Visit Kalam Craft ↗
                 </a>
                 <a
                   href={rodelaUrl}
-                  className="rounded-lg border border-[#D8D0C5] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45]"
+                  className="inline-flex min-h-[44px] items-center rounded-lg border border-[#D8D0C5] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45]"
                 >
                   Visit Rodela Beauty ↗
                 </a>
@@ -679,19 +679,28 @@ export default function MarketingPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-[#D4A359]">
               Platform
             </p>
-            <ul className="space-y-2 text-[#FAF7F2]/75">
+            <ul className="space-y-0.5 text-[#FAF7F2]/75">
               <li>
-                <a href="#platform" className="hover:text-white">
+                <a
+                  href="#platform"
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Capabilities
                 </a>
               </li>
               <li>
-                <a href="#storefront" className="hover:text-white">
+                <a
+                  href="#storefront"
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Storefront Themes
                 </a>
               </li>
               <li>
-                <a href="#how-it-works" className="hover:text-white">
+                <a
+                  href="#how-it-works"
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Launch Workflow
                 </a>
               </li>
@@ -702,24 +711,36 @@ export default function MarketingPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-[#D4A359]">
               Live Environments
             </p>
-            <ul className="space-y-2 text-[#FAF7F2]/75">
+            <ul className="space-y-0.5 text-[#FAF7F2]/75">
               <li>
-                <a href={signUpUrl} className="hover:text-white">
+                <a
+                  href={signUpUrl}
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Create Store →
                 </a>
               </li>
               <li>
-                <a href={signInUrl} className="hover:text-white">
+                <a
+                  href={signInUrl}
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Merchant Sign In →
                 </a>
               </li>
               <li>
-                <a href={kalamUrl} className="hover:text-white">
+                <a
+                  href={kalamUrl}
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Kalam Craft Demo ↗
                 </a>
               </li>
               <li>
-                <a href={rodelaUrl} className="hover:text-white">
+                <a
+                  href={rodelaUrl}
+                  className="inline-flex min-h-[40px] items-center hover:text-white"
+                >
                   Rodela Beauty Demo ↗
                 </a>
               </li>

@@ -260,7 +260,7 @@ export function PaymentSettingsEditor({
                   type="submit"
                   data-testid={`payment-save-${provider}`}
                   disabled={savingProvider === provider}
-                  className="w-full rounded-lg bg-[#0F5D45] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#0F5D45] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {savingProvider === provider
                     ? "Saving..."

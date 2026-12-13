@@ -137,7 +137,7 @@ export function DashboardShell({
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#16211D] print:bg-white print:text-black">
+    <div className="min-h-screen overflow-x-clip bg-[#FAF7F2] text-[#16211D] print:bg-white print:text-black">
       {tenantStatus === "suspended" && (
         <div className="border-b border-amber-300 bg-amber-50 px-6 py-2.5 text-sm text-amber-900 print:hidden">
           Store <strong>{orgSlug}</strong> is currently suspended. Read-only
@@ -166,11 +166,18 @@ export function DashboardShell({
                 href={liveStoreUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/20 bg-white/[0.06] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/15 md:mt-3 md:w-full md:justify-center"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-lg border border-white/20 bg-white/[0.06] px-3 py-2 text-xs font-medium text-white transition hover:bg-white/15 md:mt-3 md:w-full"
               >
                 View Live Store ↗
               </a>
-            ) : null}
+            ) : (
+              <span
+                aria-hidden="true"
+                className="inline-flex min-h-[40px] shrink-0 select-none items-center justify-center gap-1 rounded-lg border border-transparent px-3 py-2 text-xs font-medium text-transparent md:mt-3 md:w-full"
+              >
+                View Live Store ↗
+              </span>
+            )}
           </div>
 
           {organizations.length > 1 && (
@@ -202,7 +209,7 @@ export function DashboardShell({
           {/* Horizontal scrollable strip on mobile, stacked vertical list on md+ */}
           <nav
             aria-label="Dashboard navigation"
-            className="mt-3 flex gap-1.5 overflow-x-auto pb-1 md:mt-0 md:flex-col md:gap-1 md:overflow-visible md:pb-0"
+            className="mt-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mt-0 md:flex-col md:gap-1 md:overflow-visible md:pb-0"
           >
             {visibleNavItems.map((item) => {
               const active =
@@ -213,7 +220,7 @@ export function DashboardShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition md:w-full md:text-sm ${
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition md:w-full md:text-sm ${
                     active
                       ? "bg-[#0F5D45] text-white shadow-xs"
                       : "text-[#FAF7F2]/75 hover:bg-white/10 hover:text-white"
@@ -229,7 +236,7 @@ export function DashboardShell({
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3 md:mt-8 md:flex-col md:items-stretch md:pt-4">
             <Link
               href="/onboarding"
-              className="rounded-lg border border-white/20 px-3 py-1.5 text-center text-xs font-medium text-white transition hover:bg-white/10"
+              className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-white/20 px-3 py-2 text-center text-xs font-medium text-white transition hover:bg-white/10"
             >
               + New Store
             </Link>
@@ -238,7 +245,7 @@ export function DashboardShell({
               onClick={() => {
                 void handleSignOut();
               }}
-              className="rounded-lg px-3 py-1.5 text-left text-xs font-medium text-[#FAF7F2]/70 transition hover:bg-white/10 hover:text-white"
+              className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 text-left text-xs font-medium text-[#FAF7F2]/70 transition hover:bg-white/10 hover:text-white"
             >
               Sign out
             </button>

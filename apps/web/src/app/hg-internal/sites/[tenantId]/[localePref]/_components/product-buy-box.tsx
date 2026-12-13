@@ -171,13 +171,17 @@ export function ProductBuyBox({
         className="flex flex-wrap items-center gap-1.5 text-xs"
         style={{ color: "var(--hg-ink-muted)" }}
       >
-        <Link href="/" className="hover:underline" style={{ color: "var(--hg-ink)" }}>
+        <Link
+          href="/"
+          className="inline-flex min-h-[40px] items-center hover:underline"
+          style={{ color: "var(--hg-ink)" }}
+        >
           {locale === "bn" ? "হোম" : "Home"}
         </Link>
         <span aria-hidden="true">/</span>
         <Link
           href={`/catalog?category=${detail.product.categorySlug}`}
-          className="hover:underline"
+          className="inline-flex min-h-[40px] items-center hover:underline"
           style={{ color: "var(--hg-ink)" }}
         >
           {categoryName}
@@ -190,7 +194,7 @@ export function ProductBuyBox({
         {/* Gallery */}
         <div className="space-y-3">
         <div
-          className="relative aspect-[4/5] w-full overflow-hidden border"
+          className="relative mx-auto aspect-[4/5] w-full max-w-[260px] overflow-hidden border sm:max-w-[360px] lg:max-w-none"
           style={{
             backgroundColor: "var(--hg-surface-muted)",
             borderColor: "var(--hg-border)",
@@ -273,7 +277,7 @@ export function ProductBuyBox({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link
               href={`/catalog?category=${detail.product.categorySlug}`}
-              className="text-xs font-semibold uppercase tracking-wide hover:underline"
+              className="inline-flex min-h-[40px] items-center text-xs font-semibold uppercase tracking-wide hover:underline"
               style={{ color: "var(--hg-ink-muted)" }}
             >
               {categoryName}
@@ -293,7 +297,7 @@ export function ProductBuyBox({
                     .catch(() => undefined);
                 }
               }}
-              className="border px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-80"
+              className="inline-flex min-h-[40px] items-center border px-3 py-1.5 text-xs font-medium transition-opacity hover:opacity-80"
               style={{
                 borderColor: "var(--hg-border)",
                 borderRadius: "var(--hg-button-radius)",
@@ -396,7 +400,7 @@ export function ProductBuyBox({
                     onClick={() => {
                       handleSelectVariant(variant.id);
                     }}
-                    className="inline-flex items-center gap-2 border px-3 py-2 text-sm font-medium transition-all"
+                    className="inline-flex min-h-[40px] items-center gap-2 border px-3.5 py-2 text-sm font-medium transition-all"
                     style={{
                       borderColor: isSelected
                         ? "var(--hg-accent)"
@@ -460,7 +464,7 @@ export function ProductBuyBox({
                       setQty(targetQty);
                       setAddedNotice(false);
                     }}
-                    className="border px-2.5 py-1 text-xs font-semibold transition-colors"
+                    className="inline-flex min-h-[40px] items-center border px-3 py-1.5 text-xs font-semibold transition-colors"
                     style={
                       isActiveTier
                         ? {
@@ -506,7 +510,7 @@ export function ProductBuyBox({
                   setAddedNotice(false);
                 }}
                 disabled={effectiveQty <= 1 || liveStockQty === 0}
-                className="px-3 py-1.5 text-base font-bold disabled:opacity-40"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center px-3 py-1.5 text-base font-bold disabled:opacity-40"
               >
                 -
               </button>
@@ -528,7 +532,7 @@ export function ProductBuyBox({
                   liveStockQty <= 0 ||
                   effectiveQty >= maxAllowedQty
                 }
-                className="px-3 py-1.5 text-base font-bold disabled:opacity-40"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center px-3 py-1.5 text-base font-bold disabled:opacity-40"
               >
                 +
               </button>

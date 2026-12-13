@@ -194,7 +194,7 @@ export function ThemeSettingsEditor({
             type="submit"
             disabled={saving}
             data-testid="settings-save-profile"
-            className="rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
           >
             {saving ? "Saving..." : "Save Appearance & Store Info"}
           </button>

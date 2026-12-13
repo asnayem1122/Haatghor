@@ -20,7 +20,7 @@ export function AuthSplitShell({
   footerLinkHref: string;
 }) {
   return (
-    <main className="grid min-h-screen bg-[#FAF7F2] lg:grid-cols-12">
+    <main className="grid min-h-screen overflow-x-clip bg-[#FAF7F2] lg:grid-cols-12">
       {/* Editorial Brand Panel */}
       <aside className="relative flex flex-col justify-between overflow-hidden bg-[#09120F] px-6 py-8 text-[#FAF7F2] sm:px-10 lg:col-span-5 lg:px-12 lg:py-12">
         {/* Subtle Jamdani-inspired geometric grid texture */}

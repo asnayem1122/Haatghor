@@ -76,7 +76,7 @@ export default function StorefrontProductPage({
     <Suspense
       fallback={
         <div className="grid gap-8 lg:grid-cols-2">
-          <div className="aspect-[4/5] animate-pulse rounded-lg bg-black/5" />
+          <div className="mx-auto aspect-[4/5] w-full max-w-[260px] animate-pulse rounded-lg bg-black/5 sm:max-w-[360px] lg:max-w-none" />
           <div className="space-y-4">
             <div className="h-8 w-2/3 animate-pulse rounded bg-black/5" />
             <div className="h-7 w-32 animate-pulse rounded-full bg-black/5" />

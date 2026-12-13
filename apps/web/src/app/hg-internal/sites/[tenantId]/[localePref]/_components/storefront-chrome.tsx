@@ -11,7 +11,7 @@ function StoreMonogram({ displayName }: { displayName: string }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-bold shadow-xs"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sm font-bold shadow-xs sm:h-9 sm:w-9"
       style={{
         backgroundColor: "var(--hg-accent)",
         color: "var(--hg-accent-fg)",
@@ -83,10 +83,10 @@ export function StorefrontHeader({
           borderColor: "var(--hg-border)",
         }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6">
           <Link
             href="/"
-            className="flex min-w-0 items-center gap-2.5 focus:outline-none focus-visible:ring-2"
+            className="inline-flex min-h-[40px] min-w-0 items-center gap-2 focus:outline-none focus-visible:ring-2"
           >
             {logoUrl ? (
               <Image
@@ -95,13 +95,13 @@ export function StorefrontHeader({
                 width={36}
                 height={36}
                 unoptimized
-                className="h-9 w-9 shrink-0 rounded-md object-cover"
+                className="h-8 w-8 shrink-0 rounded-md object-cover sm:h-9 sm:w-9"
               />
             ) : (
               <StoreMonogram displayName={displayName} />
             )}
             <span
-              className="truncate text-base font-semibold sm:text-lg"
+              className="truncate text-sm font-semibold sm:text-lg"
               style={{
                 color: "var(--hg-ink)",
                 fontFamily: "var(--hg-font-display)",
@@ -113,11 +113,11 @@ export function StorefrontHeader({
 
           <nav
             aria-label="Storefront navigation"
-            className="flex shrink-0 items-center gap-1.5 sm:gap-4"
+            className="flex shrink-0 items-center gap-1 sm:gap-3"
           >
             <Link
               href="/"
-              className="hidden rounded px-2 py-1.5 text-sm font-medium transition-opacity hover:opacity-80 sm:inline-block"
+              className="hidden min-h-[40px] items-center rounded px-2 py-1.5 text-sm font-medium transition-opacity hover:opacity-80 sm:inline-flex"
               style={{ color: "var(--hg-ink)" }}
             >
               {locale === "bn" ? "হোম" : "Home"}
@@ -125,7 +125,7 @@ export function StorefrontHeader({
 
             <Link
               href="/catalog"
-              className="rounded px-2 py-1.5 text-sm font-medium transition-opacity hover:opacity-80"
+              className="inline-flex min-h-[40px] items-center rounded px-2 py-1.5 text-xs font-medium transition-opacity hover:opacity-80 sm:text-sm"
               style={{ color: "var(--hg-ink)" }}
             >
               {copy.nav.catalog}
@@ -147,7 +147,7 @@ export function StorefrontHeader({
                 }}
                 disabled={switchingTo !== null}
                 aria-pressed={locale === "en"}
-                className="px-2 py-1.5 transition-colors sm:px-2.5"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center px-2 py-1.5 transition-colors sm:px-2.5"
                 style={
                   locale === "en"
                     ? {
@@ -169,7 +169,7 @@ export function StorefrontHeader({
                 }}
                 disabled={switchingTo !== null}
                 aria-pressed={locale === "bn"}
-                className="px-2 py-1.5 transition-colors sm:px-2.5"
+                className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center px-2 py-1.5 transition-colors sm:px-2.5"
                 style={
                   locale === "bn"
                     ? {
@@ -189,7 +189,7 @@ export function StorefrontHeader({
             <Link
               href="/cart"
               data-testid="header-cart-link"
-              className="inline-flex min-w-[4.25rem] items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-opacity hover:opacity-90"
+              className="inline-flex min-h-[40px] min-w-[4.25rem] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 sm:px-3 sm:text-sm"
               style={{
                 backgroundColor: "var(--hg-accent)",
                 color: "var(--hg-accent-fg)",
@@ -211,15 +211,20 @@ export function StorefrontHeader({
   );
 }
 
-const PAYMENT_PILLS = ["COD", "bKash", "Nagad", "SSLCommerz"] as const;
-
 export function StorefrontFooter({
   displayName,
   tagline,
+  locale = "en",
 }: {
   displayName: string;
   tagline: string;
+  locale?: StoreLocale;
 }) {
+  const isBn = locale === "bn";
+  const paymentPills = isBn
+    ? ["ক্যাশ অন ডেলিভারি", "বিকাশ", "নগদ", "SSLCommerz"]
+    : ["COD", "bKash", "Nagad", "SSLCommerz"];
+
   return (
     <footer
       className="mt-auto border-t"
@@ -243,24 +248,24 @@ export function StorefrontFooter({
           ) : null}
         </div>
 
-        <div className="space-y-2 text-xs">
+        <div className="space-y-1 text-xs">
           <p className="font-semibold uppercase tracking-wider" style={{ color: "var(--hg-ink)" }}>
-            Storefront
+            {isBn ? "স্টোরফ্রন্ট" : "Storefront"}
           </p>
-          <ul className="space-y-1.5" style={{ color: "var(--hg-ink-muted)" }}>
+          <ul className="space-y-0.5" style={{ color: "var(--hg-ink-muted)" }}>
             <li>
-              <Link href="/" className="hover:underline">
-                Home
+              <Link href="/" className="-mx-2 inline-flex min-h-[40px] min-w-[40px] items-center px-2 hover:underline">
+                {isBn ? "হোম" : "Home"}
               </Link>
             </li>
             <li>
-              <Link href="/catalog" className="hover:underline">
-                Catalog
+              <Link href="/catalog" className="-mx-2 inline-flex min-h-[40px] min-w-[40px] items-center px-2 hover:underline">
+                {isBn ? "ক্যাটালগ" : "Catalog"}
               </Link>
             </li>
             <li>
-              <Link href="/cart" className="hover:underline">
-                Shopping Cart
+              <Link href="/cart" className="-mx-2 inline-flex min-h-[40px] min-w-[40px] items-center px-2 hover:underline">
+                {isBn ? "শপিং কার্ট" : "Shopping Cart"}
               </Link>
             </li>
           </ul>
@@ -268,10 +273,10 @@ export function StorefrontFooter({
 
         <div className="space-y-2.5 text-xs">
           <p className="font-semibold uppercase tracking-wider" style={{ color: "var(--hg-ink)" }}>
-            Accepted Payments
+            {isBn ? "পেমেন্ট মাধ্যম" : "Accepted Payments"}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {PAYMENT_PILLS.map((pill) => (
+            {paymentPills.map((pill) => (
               <span
                 key={pill}
                 className="border px-2.5 py-1 text-[11px] font-semibold"
@@ -287,7 +292,7 @@ export function StorefrontFooter({
             ))}
           </div>
           <p className="pt-2 text-[11px]" style={{ color: "var(--hg-ink-muted)" }}>
-            Powered by Haatghor
+            {isBn ? "পাওয়ার্ড বাই হাটঘর" : "Powered by Haatghor"}
           </p>
         </div>
       </div>

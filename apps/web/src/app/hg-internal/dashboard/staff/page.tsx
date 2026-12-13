@@ -42,7 +42,9 @@ export default function StaffPage() {
   return (
     <Suspense
       fallback={
-        <main className="p-8 text-sm text-[#16211D]/70">Loading staff...</main>
+        <div className="min-h-screen bg-[#FAF7F2] p-8 text-sm text-[#16211D]/70">
+          Loading staff...
+        </div>
       }
     >
       <StaffPageContent />

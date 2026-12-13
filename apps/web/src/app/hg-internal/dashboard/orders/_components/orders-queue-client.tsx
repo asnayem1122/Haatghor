@@ -200,7 +200,7 @@ export function OrdersQueueClient({
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-[#0F5D45] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
             Filter
           </button>
@@ -259,7 +259,7 @@ export function OrdersQueueClient({
                     <td className="px-4 py-3">
                       <Link
                         href={`/orders/${order.id}`}
-                        className="font-mono font-semibold text-[#0F5D45] underline"
+                        className="inline-flex min-h-[40px] items-center font-mono font-semibold text-[#0F5D45] underline"
                       >
                         {order.orderNumber}
                       </Link>

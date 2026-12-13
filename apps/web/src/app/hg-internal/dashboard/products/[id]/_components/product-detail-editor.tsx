@@ -221,48 +221,95 @@ export function ProductDetailEditor({
             }}
             className="mt-4 grid gap-2 sm:grid-cols-5"
           >
-            <input
-              type="text"
-              required
-              placeholder="SKU"
-              value={sku}
-              onChange={(e) => { setSku(e.target.value); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Variant title"
-              value={varTitle}
-              onChange={(e) => { setVarTitle(e.target.value); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            />
-            <input
-              type="color"
-              value={colorHex}
-              onChange={(e) => { setColorHex(e.target.value); }}
-              className="h-9 w-full rounded-lg border border-[#E5E0D8] p-1"
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder="Price (BDT)"
-              value={priceTaka}
-              onChange={(e) => { setPriceTaka(e.target.value); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            />
-            <div className="flex gap-2">
+            <div>
+              <label
+                htmlFor="variant-sku"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                SKU
+              </label>
               <input
+                id="variant-sku"
+                type="text"
+                required
+                placeholder="SKU"
+                value={sku}
+                onChange={(e) => { setSku(e.target.value); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="variant-title"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Variant Title
+              </label>
+              <input
+                id="variant-title"
+                type="text"
+                required
+                placeholder="Variant title"
+                value={varTitle}
+                onChange={(e) => { setVarTitle(e.target.value); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="variant-swatch"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Swatch Color
+              </label>
+              <input
+                id="variant-swatch"
+                type="color"
+                value={colorHex}
+                onChange={(e) => { setColorHex(e.target.value); }}
+                className="h-9 w-full rounded-lg border border-[#E5E0D8] p-1"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="variant-price-bdt"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Price (BDT)
+              </label>
+              <input
+                id="variant-price-bdt"
                 type="number"
                 min="0"
-                placeholder="Stock"
-                value={stockQty}
-                onChange={(e) => { setStockQty(e.target.value); }}
-                className="w-20 rounded-lg border border-[#E5E0D8] px-2 py-1.5 text-sm"
+                required
+                placeholder="Price (BDT)"
+                value={priceTaka}
+                onChange={(e) => { setPriceTaka(e.target.value); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
               />
+            </div>
+            <div className="flex items-end gap-2">
+              <div className="w-20">
+                <label
+                  htmlFor="variant-stock"
+                  className="mb-1 block text-xs font-medium text-[#16211D]/70"
+                >
+                  Stock
+                </label>
+                <input
+                  id="variant-stock"
+                  type="number"
+                  min="0"
+                  required
+                  placeholder="Stock"
+                  value={stockQty}
+                  onChange={(e) => { setStockQty(e.target.value); }}
+                  className="w-full rounded-lg border border-[#E5E0D8] px-2 py-1.5 text-sm"
+                />
+              </div>
               <button
                 type="submit"
-                className="flex-1 rounded-lg bg-[#0F5D45] px-3 py-1.5 text-sm font-medium text-white"
+                className="min-h-[38px] flex-1 rounded-lg bg-[#0F5D45] px-3 py-1.5 text-sm font-medium text-white"
               >
                 Add
               </button>
@@ -342,33 +389,62 @@ export function ProductDetailEditor({
             onSubmit={(e) => {
               void handleAddBundle(e);
             }}
-            className="mt-4 flex flex-wrap gap-2"
+            className="mt-4 flex flex-wrap items-end gap-3"
           >
-            <input
-              type="number"
-              min="2"
-              value={minQty}
-              onChange={(e) => { setMinQty(e.target.value); }}
-              className="w-24 rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            />
-            <select
-              value={discountType}
-              onChange={(e) => { setDiscountType(e.target.value as DiscountType); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            >
-              <option value="fixed_paisa">fixed_paisa</option>
-              <option value="percent_bps">percent_bps</option>
-            </select>
-            <input
-              type="number"
-              min="1"
-              value={discountValue}
-              onChange={(e) => { setDiscountValue(e.target.value); }}
-              className="w-32 rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
-            />
+            <div>
+              <label
+                htmlFor="bundle-min-qty"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Min Quantity
+              </label>
+              <input
+                id="bundle-min-qty"
+                type="number"
+                min="2"
+                required
+                value={minQty}
+                onChange={(e) => { setMinQty(e.target.value); }}
+                className="w-24 rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="bundle-discount-type"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Discount Type
+              </label>
+              <select
+                id="bundle-discount-type"
+                value={discountType}
+                onChange={(e) => { setDiscountType(e.target.value as DiscountType); }}
+                className="rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
+              >
+                <option value="fixed_paisa">Fixed Amount (Paisa)</option>
+                <option value="percent_bps">Percent (Basis Points, 100 = 1%)</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="bundle-discount-value"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Value (Paisa / Bps)
+              </label>
+              <input
+                id="bundle-discount-value"
+                type="number"
+                min="1"
+                required
+                value={discountValue}
+                onChange={(e) => { setDiscountValue(e.target.value); }}
+                className="w-36 rounded-lg border border-[#E5E0D8] px-3 py-1.5 text-sm"
+              />
+            </div>
             <button
               type="submit"
-              className="rounded-lg bg-[#0F5D45] px-4 py-1.5 text-sm font-medium text-white"
+              className="min-h-[38px] rounded-lg bg-[#0F5D45] px-4 py-1.5 text-sm font-medium text-white"
             >
               Add Bundle Tier
             </button>

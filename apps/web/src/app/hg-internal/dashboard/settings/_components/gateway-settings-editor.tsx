@@ -244,7 +244,7 @@ export function GatewaySettingsEditor({
               type="submit"
               data-testid="gateway-save-btn"
               disabled={saving}
-              className="rounded-lg bg-[#0F5D45] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
             >
               {saving ? "Encrypting & Saving..." : "Save Gateway Settings"}
             </button>

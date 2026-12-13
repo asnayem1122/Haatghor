@@ -169,7 +169,7 @@ export function ProductsManager({
             <button
               type="submit"
               disabled={creating}
-              className="rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white hover:bg-[#0B4A37]"
+              className="inline-flex min-h-[40px] items-center rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white hover:bg-[#0B4A37]"
             >
               {creating ? "Creating..." : "Create Product"}
             </button>
@@ -178,35 +178,35 @@ export function ProductsManager({
         </form>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-[#E5E0D8] bg-white">
+      <div className="overflow-x-auto rounded-xl border border-[#E5E0D8] bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-[#E5E0D8] bg-[#FAF7F2] text-xs uppercase text-[#16211D]/60">
             <tr>
-              <th className="px-4 py-3">Product</th>
-              <th className="px-4 py-3">Slug</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Action</th>
+              <th className="px-2.5 py-3 sm:px-4">Product</th>
+              <th className="hidden px-4 py-3 sm:table-cell">Slug</th>
+              <th className="px-2.5 py-3 sm:px-4">Status</th>
+              <th className="px-2.5 py-3 text-right sm:px-4">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5E0D8]">
             {items.map((item) => (
               <tr key={item.id}>
-                <td className="px-4 py-3">
+                <td className="px-2.5 py-3 sm:px-4">
                   <p className="font-medium">{item.titleEn}</p>
                   {item.titleBn && (
                     <p className="text-xs text-[#16211D]/60">{item.titleBn}</p>
                   )}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs">{item.slug}</td>
-                <td className="px-4 py-3">
+                <td className="hidden px-4 py-3 font-mono text-xs sm:table-cell">{item.slug}</td>
+                <td className="px-2.5 py-3 sm:px-4">
                   <span className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-medium capitalize">
                     {item.status}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-2.5 py-3 text-right sm:px-4">
                   <Link
                     href={`/products/${item.id}`}
-                    className="font-medium text-[#0F5D45] underline"
+                    className="inline-flex min-h-[40px] items-center px-2 font-medium text-[#0F5D45] underline"
                   >
                     Manage
                   </Link>

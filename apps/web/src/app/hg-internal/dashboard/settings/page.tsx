@@ -109,7 +109,7 @@ async function SettingsPageContent() {
       {/* Sticky Anchor Jump-Nav keeping all 5 sections visible in DOM */}
       <nav
         aria-label="Settings sections"
-        className="sticky top-0 z-20 mb-6 flex gap-2 overflow-x-auto rounded-xl border border-[#E5E0D8] bg-white/95 p-2 backdrop-blur-sm"
+        className="sticky top-0 z-20 mb-6 flex w-full gap-2 overflow-x-auto rounded-xl border border-[#E5E0D8] bg-white/95 p-2 backdrop-blur-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
       >
         {[
           { href: "#theme", label: "Theme & Profile" },
@@ -121,7 +121,7 @@ async function SettingsPageContent() {
           <a
             key={item.href}
             href={item.href}
-            className="shrink-0 rounded-lg border border-[#E5E0D8] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45] hover:text-[#0F5D45]"
+            className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg border border-[#E5E0D8] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#16211D] transition hover:border-[#0F5D45] hover:text-[#0F5D45]"
           >
             {item.label}
           </a>
@@ -225,9 +225,9 @@ export default function SettingsPage() {
   return (
     <Suspense
       fallback={
-        <main className="p-8 text-sm text-[#16211D]/70">
+        <div className="min-h-screen bg-[#FAF7F2] p-8 text-sm text-[#16211D]/70">
           Loading store settings...
-        </main>
+        </div>
       }
     >
       <SettingsPageContent />

@@ -67,40 +67,80 @@ export function CouponsManager({
           className="rounded-xl border border-[#E5E0D8] bg-white p-5"
         >
           <h2 className="text-base font-semibold">Create Coupon</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-5">
-            <input
-              type="text"
-              required
-              placeholder="EID200"
-              value={code}
-              onChange={(e) => { setCode(e.target.value.toUpperCase()); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
-            />
-            <select
-              value={discountType}
-              onChange={(e) => { setDiscountType(e.target.value as DiscountType); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
-            >
-              <option value="fixed_paisa">fixed_paisa</option>
-              <option value="percent_bps">percent_bps</option>
-            </select>
-            <input
-              type="number"
-              min="1"
-              value={discountValue}
-              onChange={(e) => { setDiscountValue(e.target.value); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
-            />
-            <input
-              type="number"
-              min="0"
-              value={minOrderPaisa}
-              onChange={(e) => { setMinOrderPaisa(e.target.value); }}
-              className="rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
-            />
+          <div className="mt-3 grid items-end gap-3 sm:grid-cols-5">
+            <div>
+              <label
+                htmlFor="coupon-code"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Code
+              </label>
+              <input
+                id="coupon-code"
+                type="text"
+                required
+                placeholder="EID200"
+                value={code}
+                onChange={(e) => { setCode(e.target.value.toUpperCase()); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="coupon-type"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Discount Type
+              </label>
+              <select
+                id="coupon-type"
+                value={discountType}
+                onChange={(e) => { setDiscountType(e.target.value as DiscountType); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+              >
+                <option value="fixed_paisa">Fixed (Paisa)</option>
+                <option value="percent_bps">Percent (Bps)</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="coupon-value"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Value (Paisa / Bps)
+              </label>
+              <input
+                id="coupon-value"
+                type="number"
+                min="1"
+                required
+                placeholder="20000"
+                value={discountValue}
+                onChange={(e) => { setDiscountValue(e.target.value); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="coupon-min-order"
+                className="mb-1 block text-xs font-medium text-[#16211D]/70"
+              >
+                Min Order (Paisa)
+              </label>
+              <input
+                id="coupon-min-order"
+                type="number"
+                min="0"
+                required
+                placeholder="100000"
+                value={minOrderPaisa}
+                onChange={(e) => { setMinOrderPaisa(e.target.value); }}
+                className="w-full rounded-lg border border-[#E5E0D8] px-3 py-2 text-sm"
+              />
+            </div>
             <button
               type="submit"
-              className="rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
+              className="min-h-[40px] rounded-lg bg-[#0F5D45] px-4 py-2 text-sm font-medium text-white"
             >
               Create
             </button>

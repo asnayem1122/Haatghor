@@ -81,8 +81,8 @@ export const requireActiveStorefrontContext = cache(
     tenantId: string,
     localePref: string,
   ): Promise<ActiveStorefrontContext> => {
-    const shell = await resolveCachedStorefrontShell(tenantId, localePref);
     const requestHeaders = await headers();
+    const shell = await resolveCachedStorefrontShell(tenantId, localePref);
     const surface = requestHeaders.get("x-haatghor-surface");
     const verifiedTenantId = requestHeaders.get("x-haatghor-tenant-id");
 
